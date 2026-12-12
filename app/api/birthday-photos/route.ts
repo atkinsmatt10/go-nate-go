@@ -1,90 +1,19 @@
-import { NextResponse } from "next/server"
-
-interface BirthdayPhoto {
-  alt: string
-  caption: string
-  src: string
-}
+import { unstable_cache } from "next/cache"
+import { connection, NextResponse } from "next/server"
+import { fetchBirthdayPhotos } from "./photos"
 
 const birthdayPhotoFolderId = "1enjlhs6FEcfN5HEEDxb-kqGk35N1E5Cc"
-const birthdayPhotoFolderUrl = `https://drive.google.com/embeddedfolderview?id=${birthdayPhotoFolderId}#grid`
-const imageTitlePattern = /\.(avif|gif|jpe?g|png|webp)$/i
-const folderEntryPattern =
-  /<div class="flip-entry" id="entry-([^"]+)"[\s\S]*?<div class="flip-entry-title">([^<]+)<\/div>/g
-const emptyBirthdayPhotos: BirthdayPhoto[] = []
 
-function decodeHtmlText(value: string): string {
-  return value
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-}
-
-function buildDrivePhotoUrl(fileId: string): string {
-  return `https://lh3.googleusercontent.com/d/${fileId}=w1600`
-}
-
-function buildPhotoAltText(title: string): string {
-  const readableTitle = title.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim()
-
-  if (!readableTitle) {
-    return "Photo of Nate from the birthday gallery"
-  }
-
-  return `Photo of Nate from the birthday gallery: ${readableTitle}`
-}
-
-function parseBirthdayPhotos(html: string): BirthdayPhoto[] {
-  const photos: BirthdayPhoto[] = []
-
-  for (const match of html.matchAll(folderEntryPattern)) {
-    const fileId = match[1]
-    const title = decodeHtmlText(match[2].trim())
-
-    if (!imageTitlePattern.test(title)) {
-      continue
-    }
-
-    photos.push({
-      src: buildDrivePhotoUrl(fileId),
-      alt: buildPhotoAltText(title),
-      caption: title,
-    })
-  }
-
-  return photos
-}
+// Cache only normalized photos. Caching the fetch itself would also buffer raw Drive HTML.
+const getBirthdayPhotos = unstable_cache(fetchBirthdayPhotos, ["birthday-gallery-v1"], { revalidate: 300 })
 
 export async function GET() {
-  const headers = new Headers({
-    "Content-Type": "application/json",
-    "Cache-Control": "s-maxage=300, stale-while-revalidate=900",
-  })
-
+  await connection()
   try {
-    const response = await fetch(birthdayPhotoFolderUrl, {
-      signal: AbortSignal.timeout(5_000),
-      headers: {
-        "User-Agent": "Mozilla/5.0",
-      },
-      next: {
-        revalidate: 300,
-      },
-    })
-
-    if (!response.ok) {
-      console.error("Birthday photo folder request failed.", response.status, response.statusText)
-      return NextResponse.json({ photos: emptyBirthdayPhotos }, { status: 502, headers: { "Cache-Control": "no-store" } })
-    }
-
-    const html = await response.text()
-    const photos = parseBirthdayPhotos(html)
-
-    return NextResponse.json({ photos }, { headers })
-  } catch (error) {
-    console.error("Birthday photo folder parsing failed.", error)
-    return NextResponse.json({ photos: emptyBirthdayPhotos }, { status: 502, headers: { "Cache-Control": "no-store" } })
+    const photos = await getBirthdayPhotos(birthdayPhotoFolderId)
+    return NextResponse.json({ photos }, { headers: { "Cache-Control": "s-maxage=300, stale-while-revalidate=900" } })
+  } catch {
+    console.error("Birthday photo folder unavailable.")
+    return NextResponse.json({ photos: [] }, { status: 502, headers: { "Cache-Control": "no-store" } })
   }
 }

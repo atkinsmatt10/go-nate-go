@@ -1,6 +1,9 @@
 import Image from "next/image"
 import Link from "next/link"
+import { headers } from "next/headers"
 import { connection } from "next/server"
+import { isCampaignDonation, isCheckoutSessionId, isMissingStripeResource, isPaymentIntentId } from "@/lib/donation-request"
+import { limitStripeRequests } from "@/lib/request-security"
 import { Suspense } from "react"
 import { CheckCircle2, Clock3, LoaderCircle, ShieldAlert, XCircle } from "lucide-react"
 import { PageTransition } from "@/components/page-transition"
@@ -28,10 +31,6 @@ function formatAmount(amount: number, currency: string): string {
   }).format(amount / 100)
 }
 
-function getFirstQueryValue(value?: string | string[]): string | undefined {
-  return Array.isArray(value) ? value[0] : value
-}
-
 function getDefaultReturnPageState(): ReturnPageState {
   return {
     title: "Donation Status",
@@ -44,6 +43,7 @@ function getDefaultReturnPageState(): ReturnPageState {
 async function buildCheckoutSessionState(sessionId: string): Promise<ReturnPageState> {
   const stripe = getStripeClient()
   const checkoutSession = await stripe.checkout.sessions.retrieve(sessionId)
+  if (checkoutSession.mode !== "payment" || !isCampaignDonation(checkoutSession)) return getDefaultReturnPageState()
   const amountText =
     checkoutSession.amount_total && checkoutSession.currency
       ? `Amount: ${formatAmount(checkoutSession.amount_total, checkoutSession.currency)}`
@@ -87,6 +87,7 @@ async function buildCheckoutSessionState(sessionId: string): Promise<ReturnPageS
 async function buildPaymentIntentState(paymentIntentId: string): Promise<ReturnPageState> {
   const stripe = getStripeClient()
   const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId)
+  if (!isCampaignDonation(paymentIntent)) return getDefaultReturnPageState()
   const amountText = paymentIntent.amount
     ? `Amount: ${formatAmount(paymentIntent.amount, paymentIntent.currency)}`
     : ""
@@ -183,23 +184,24 @@ export default function DonateReturnPage({ searchParams }: DonateReturnPageProps
 }
 
 async function DonationReturnStatus({ searchParams }: DonateReturnPageProps) {
-  const resolvedParams = await searchParams
-  const sessionId = getFirstQueryValue(resolvedParams.session_id)
-  const paymentIntentId = getFirstQueryValue(resolvedParams.payment_intent)
-
+  // The limiter and Stripe SDK read the clock. Skip runtime prerendering too.
+  await connection()
+  const { session_id: sessionId, payment_intent: paymentIntentId } = await searchParams
   let returnPageState = getDefaultReturnPageState()
 
   if (!sessionId && !paymentIntentId) {
     returnPageState.detail = "This link is missing the details needed to check your donation."
+  } else if (limitStripeRequests(await headers(), "read")) {
+    returnPageState.detail = "Please wait a minute before checking your donation again."
   } else {
-    // Stripe reads the current time before its request; keep payment status live.
-    await connection()
     try {
-      returnPageState = sessionId
-        ? await buildCheckoutSessionState(sessionId)
-        : await buildPaymentIntentState(paymentIntentId!)
-    } catch {
-      returnPageState.detail = "Unable to load donation status from Stripe."
+      if (paymentIntentId === undefined && isCheckoutSessionId(sessionId)) {
+        returnPageState = await buildCheckoutSessionState(sessionId)
+      } else if (sessionId === undefined && isPaymentIntentId(paymentIntentId)) {
+        returnPageState = await buildPaymentIntentState(paymentIntentId)
+      }
+    } catch (error) {
+      if (!isMissingStripeResource(error)) returnPageState.detail = "Unable to load donation status from Stripe."
     }
   }
 
@@ -281,9 +283,8 @@ async function DonationReturnStatus({ searchParams }: DonateReturnPageProps) {
               variant="outline"
               className="h-11 rounded-xl border-border bg-background/40 hover:bg-background/70"
             >
-              <Link href="/" prefetch={false} transitionTypes={["nav-back"]}>
-                Back Home
-              </Link>
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Reload to restore the campaign document’s media policy. */}
+              <a href="/">Back Home</a>
             </Button>
           </div>
         </div>

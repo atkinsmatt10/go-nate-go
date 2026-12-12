@@ -1,7 +1,6 @@
 "use client"
 
 import Image from "next/image"
-import Link from "next/link"
 import { type ComponentProps, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   CheckoutProvider,
@@ -273,7 +272,7 @@ function CheckoutForm({ amountLabel, onIntentionalNavigationChange }: CheckoutFo
         return
       }
 
-      window.location.replace(`/donate/return?session_id=${confirmResult.session.id}`)
+      window.location.replace(`/donate/return?session_id=${encodeURIComponent(confirmResult.session.id)}`)
     } catch {
       setErrorMessage("Unable to complete donation. Please refresh and try again.")
       setIsSubmitting(false)
@@ -634,15 +633,14 @@ export default function DonatePage() {
 
       <div className="relative mx-auto w-full max-w-6xl px-4 pb-10 pt-4 sm:px-6 sm:pt-6 lg:pb-16 lg:pt-8">
         <header className="mb-6 flex items-center justify-between lg:mb-8">
-          <Link
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- Reload to restore the campaign document’s media policy. */}
+          <a
             href="/"
-            prefetch={false}
-            transitionTypes={["nav-back"]}
             className="inline-flex items-center gap-2 rounded-full border border-[#a6c0d4] bg-white/85 px-4 py-2 text-sm font-semibold text-[#223b54] shadow-xs transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-snappy-out active:scale-[0.98] hover:-translate-y-0.5 hover:border-[#42a8a9] hover:bg-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#2f6272] focus-visible:ring-offset-2"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Back Home
-          </Link>
+          </a>
 
           <Image
             src="/Nate-the-great-logo.png"

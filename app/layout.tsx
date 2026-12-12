@@ -3,8 +3,7 @@ import type { Metadata, Viewport } from "next"
 import { fontPreloads } from "@/lib/font-preloads"
 import "./fonts.css"
 import "./globals.css"
-import { Analytics } from "@vercel/analytics/next"
-import { SpeedInsights } from "@vercel/speed-insights/next" // for performance insights
+import { SiteMetrics } from "@/components/site-metrics"
 
 /* ---------- Viewport ---------- */
 export const viewport: Viewport = {
@@ -95,8 +94,7 @@ export default function RootLayout({
       </head>
       <body className="campaign-fonts">
         {children}
-        <SpeedInsights />
-        <Analytics />
+        <SiteMetrics />
         {/* --- Structured data for rich results --- */}
         <script
           type="application/ld+json"

@@ -37,14 +37,13 @@ export default function NotFound() {
                 Go Home
               </Link>
 
-              <Link
+              {/* Open a fresh document with checkout-only script permissions. */}
+              <a
                 href="/donate"
-                prefetch={false}
-                transitionTypes={["nav-forward"]}
                 className="inline-flex h-14 items-center justify-center rounded-lg border-2 border-primary bg-transparent px-8 text-xl font-bold text-primary shadow-xs transition-[background-color,color,border-color,box-shadow,transform] duration-150 ease-snappy-out active:scale-[0.98] hover:bg-primary hover:text-primary-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 Donate
-              </Link>
+              </a>
             </div>
 
             <div className="flex flex-wrap justify-center gap-6 pt-4">

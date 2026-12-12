@@ -1,29 +1,21 @@
 import "server-only"
+import { createHash } from "node:crypto"
 import type Stripe from "stripe"
 import { DonationReceiptEmail } from "@/components/emails/donation-receipt-email"
+import { donorEmailSchema } from "@/lib/donation-request"
+import { getSiteOrigin } from "@/lib/request-security"
 import { getResendClient, getResendFromEmail, getResendReplyToEmail } from "@/lib/resend"
 
 const DONATION_LABEL = "Donation to Team Nate the Great"
 const DONOR_SUPPORT_EMAIL = "donations@gonatego.com"
 
-interface SendDonationReceiptParams {
-  eventId: string
-  session: Stripe.Checkout.Session
-}
-
-export async function sendDonationReceiptEmail({
-  eventId,
-  session,
-}: SendDonationReceiptParams): Promise<void> {
-  const recipientEmail = getRecipientEmail(session)
-
-  if (!recipientEmail) {
-    console.warn("Skipping donation receipt email because donor email is missing.", {
-      sessionId: session.id,
-      eventId,
-    })
-    return
+export async function sendDonationReceiptEmail(session: Stripe.Checkout.Session): Promise<boolean> {
+  const recipient = donorEmailSchema.safeParse(session.customer_details?.email ?? session.customer_email)
+  if (!recipient.success) {
+    console.warn("Skipping donation receipt because Stripe did not provide a valid customer email.")
+    return false
   }
+  const recipientEmail = recipient.data
 
   const paymentIntent =
     typeof session.payment_intent === "string" || !session.payment_intent
@@ -80,33 +72,19 @@ export async function sendDonationReceiptEmail({
       ],
     },
     {
-      idempotencyKey: `stripe-receipt:${eventId}`,
+      // A completed session and an async success may describe the same donation.
+      idempotencyKey: `stripe-receipt:${createHash("sha256").update(session.id).digest("hex")}`,
     },
   )
 
   if (error) {
-    throw new Error(`Resend error sending donation receipt: ${error.message}`)
+    throw new Error("Resend could not send the donation receipt")
   }
+  return true
 }
 
 function getReplyToEmail(): string {
   return getResendReplyToEmail() || DONOR_SUPPORT_EMAIL
-}
-
-function getRecipientEmail(session: Stripe.Checkout.Session): string | null {
-  const emailCandidates = [
-    session.customer_details?.email,
-    typeof session.customer_email === "string" ? session.customer_email : null,
-    session.metadata?.donor_email,
-  ]
-
-  for (const email of emailCandidates) {
-    if (email?.trim()) {
-      return email.trim().toLowerCase()
-    }
-  }
-
-  return null
 }
 
 function formatAmount(amountInCents: number | null, currency: string | null): string {
@@ -174,45 +152,6 @@ function formatReceiptNumber(receiptNumber: string | null | undefined): string |
   }
 
   return receiptNumber.startsWith("#") ? receiptNumber : `#${receiptNumber}`
-}
-
-function getSiteOrigin(): string {
-  const explicitSiteUrl = normalizeSiteOrigin(process.env.NEXT_PUBLIC_SITE_URL)
-
-  if (explicitSiteUrl) {
-    return explicitSiteUrl
-  }
-
-  const candidates =
-    process.env.VERCEL_ENV === "production"
-      ? [process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_URL]
-      : [process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL]
-
-  for (const candidate of candidates) {
-    const normalizedCandidate = normalizeSiteOrigin(candidate)
-    if (normalizedCandidate) {
-      return normalizedCandidate
-    }
-  }
-
-  return process.env.NODE_ENV === "development" ? "http://localhost:3000" : "https://gonatego.com"
-}
-
-function normalizeSiteOrigin(candidate: string | undefined): string | null {
-  if (!candidate) {
-    return null
-  }
-
-  const trimmedCandidate = candidate.trim()
-  if (!trimmedCandidate) {
-    return null
-  }
-
-  if (trimmedCandidate.startsWith("http://") || trimmedCandidate.startsWith("https://")) {
-    return trimmedCandidate.replace(/\/$/, "")
-  }
-
-  return `https://${trimmedCandidate.replace(/\/$/, "")}`
 }
 
 interface PlainTextReceiptParams {

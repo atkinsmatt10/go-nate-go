@@ -1,45 +1,42 @@
 import type Stripe from "stripe"
 import { NextResponse } from "next/server"
-import { getCustomDonationReceiptConfigStatus } from "@/lib/donation-receipts"
+import { getCustomDonationReceiptConfigStatus, isCustomReceiptSession } from "@/lib/donation-receipts"
 import { sendDonationReceiptEmail } from "@/lib/email/send-donation-receipt"
+import { readBoundedText } from "@/lib/request-security"
 import { constructStripeEvent, getStripeClient } from "@/lib/stripe"
 
-const SUPPORTED_WEBHOOK_EVENTS = new Set<Stripe.Event.Type>([
-  "checkout.session.async_payment_succeeded",
-  "checkout.session.completed",
-])
+const MAX_WEBHOOK_BYTES = 512 * 1024
+
+function ignored() {
+  return NextResponse.json({ received: true, ignored: true })
+}
 
 export async function POST(request: Request): Promise<Response> {
-  const customDonationReceiptConfig = getCustomDonationReceiptConfigStatus()
-
-  if (!customDonationReceiptConfig.ready) {
-    return NextResponse.json({ received: true, ignored: true, reason: "custom_receipts_disabled" })
+  if (!getCustomDonationReceiptConfigStatus().ready) {
+    return ignored()
   }
 
   const signature = request.headers.get("stripe-signature")
-
   if (!signature) {
     return NextResponse.json({ error: "Missing stripe-signature header" }, { status: 400 })
   }
 
-  const payload = await request.text()
-
   let event: Stripe.Event
   try {
+    const payload = await readBoundedText(request, MAX_WEBHOOK_BYTES)
     event = constructStripeEvent(payload, signature)
-  } catch (error) {
-    console.error("Stripe webhook signature verification failed.", error)
+  } catch {
+    // Stripe verification errors can include the payload and signature.
     return NextResponse.json({ error: "Invalid webhook signature" }, { status: 400 })
   }
 
-  if (!SUPPORTED_WEBHOOK_EVENTS.has(event.type)) {
-    return NextResponse.json({ received: true, ignored: true })
+  if (event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded") {
+    return ignored()
   }
 
-  const session = event.data.object as Stripe.Checkout.Session
-
-  if (event.type === "checkout.session.completed" && session.payment_status !== "paid") {
-    return NextResponse.json({ received: true, ignored: true, reason: "payment_not_paid" })
+  const session = event.data.object
+  if (!isCustomReceiptSession(session) || session.livemode !== event.livemode) {
+    return ignored()
   }
 
   try {
@@ -48,19 +45,20 @@ export async function POST(request: Request): Promise<Response> {
       expand: ["payment_intent.latest_charge"],
     })
 
-    await sendDonationReceiptEmail({
-      eventId: event.id,
-      session: expandedSession,
-    })
+    // Require the signed snapshot and the current Stripe record to agree.
+    if (
+      !isCustomReceiptSession(expandedSession) ||
+      expandedSession.id !== session.id ||
+      expandedSession.livemode !== session.livemode ||
+      expandedSession.amount_total !== session.amount_total
+    ) {
+      return ignored()
+    }
 
-    return NextResponse.json({ received: true, handled: true })
-  } catch (error) {
-    console.error("Stripe webhook receipt delivery failed.", {
-      error,
-      eventId: event.id,
-      eventType: event.type,
-      sessionId: session.id,
-    })
+    const sent = await sendDonationReceiptEmail(expandedSession)
+    return sent ? NextResponse.json({ received: true, handled: true }) : ignored()
+  } catch {
+    console.error("Stripe webhook receipt delivery failed.", { eventId: event.id })
     return NextResponse.json({ error: "Webhook handling failed" }, { status: 500 })
   }
 }

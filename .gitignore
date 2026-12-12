@@ -33,3 +33,10 @@ next-env.d.ts
 
 # Reproducible modernization measurements and screenshots
 /output/modernization/
+
+# Local Finder, agent and verification files
+.DS_Store
+/.entire/
+/.codex/
+/.claude/
+/output/

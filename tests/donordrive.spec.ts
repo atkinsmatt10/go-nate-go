@@ -24,6 +24,7 @@ test("DonorDrive validates a team array and preserves its ETag", async () => {
     globalThis.fetch = async (_url, options) => {
       expect(options?.signal).toBeInstanceOf(AbortSignal)
       expect(options?.cache).toBe("no-store")
+      expect(options?.redirect).toBe("error")
       return Response.json([{ sumDonations: 7450.25, fundraisingGoal: 30000, numDonations: 65 }], { headers: { ETag: 'W/"team-v1"' } })
     }
     const result = await fetchDonationSnapshot()
@@ -31,6 +32,29 @@ test("DonorDrive validates a team array and preserves its ETag", async () => {
     expect(Number.isFinite(Date.parse(result.lastUpdated))).toBe(true)
     expect(matchesDonationEtag('"older", "team-v1"', result.etag)).toBe(true)
     expect(matchesDonationEtag('"older"', result.etag)).toBe(false)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test("DonorDrive accepts only bounded, complete team data and omits upstream extras", async () => {
+  const originalFetch = globalThis.fetch
+  const team = { sumDonations: 7450.25, fundraisingGoal: 30000, numDonations: 65 }
+  try {
+    for (const response of [
+      Response.json(team, { status: 206 }),
+      Response.json({ ...team, numDonations: Number.MAX_SAFE_INTEGER + 1 }),
+      Response.json({ ...team, notes: "x".repeat(256 * 1024) }),
+    ]) {
+      globalThis.fetch = async () => response
+      await expect(fetchDonationSnapshot()).rejects.toThrow()
+    }
+
+    globalThis.fetch = async () => Response.json({ ...team, notes: "private" }, { headers: { ETag: "x".repeat(513) } })
+    const snapshot = await fetchDonationSnapshot()
+    expect(snapshot.etag).toBeNull()
+    expect(snapshot).not.toHaveProperty("notes")
+    expect(snapshot.total).toBe(7450.25)
   } finally {
     globalThis.fetch = originalFetch
   }

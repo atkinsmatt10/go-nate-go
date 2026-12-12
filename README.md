@@ -37,9 +37,19 @@ This is an open source fundraising website built to support Team Nate the Great 
 
 ## Local Checks
 
-Run `pnpm lint`, `pnpm exec tsc --noEmit`, and `pnpm test`. Browser tests start their own server at `http://localhost:3100` with test checkout configuration. If that port is occupied, run `PLAYWRIGHT_PORT=3194 pnpm test`.
+Run `pnpm lint`, `pnpm exec tsc --noEmit`, and `pnpm test`. Browser tests start their own server at `http://127.0.0.1:3100` with test checkout configuration. If that port is occupied, run `PLAYWRIGHT_PORT=3194 pnpm test`.
 
 For `PLAYWRIGHT_USE_PRODUCTION=1`, first build with `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_site_review`; Next.js embeds that public value during the build.
+
+### Checkout safeguards
+
+The browser submits JSON to its own origin. Production uses `https://gonatego.com` or `https://www.gonatego.com`. Set `NEXT_PUBLIC_SITE_URL` to a trusted HTTPS origin if using another domain. Preview deployments also accept their Vercel deployment and branch URLs. Email links default to the configured origin or the campaign domain.
+
+Checkout and campaign pages load separate document security policies. Use a full document navigation when linking between them. Payment status links are private. Keep them out of analytics, tickets and logs. The return page drops Stripe's client secret before rendering. Configure the hosting platform and any log drains to redact payment query parameters on the original request too.
+
+On Vercel, each running instance limits a client IP to 30 payment creation attempts and 90 reads per minute. This is a local safeguard. Apply shared rate limits at the edge for deployment-wide enforcement, keeping signed webhooks separate from browser traffic.
+
+Run `pnpm audit` for the complete dependency tree and `pnpm audit --prod` for the runtime subset. Run `pnpm test tests/request-security.spec.ts tests/stripe-api.spec.ts tests/receipts.spec.ts tests/public-privacy.spec.ts` for the focused checks. These use local fixtures for payments and email.
 
 ## Donation Receipt Emails
 
@@ -80,7 +90,7 @@ resend domains list --json
 
 The `/birthday` page preserves Nate's first birthday celebration and photo gallery. The celebration has ended, RSVPs are closed, and `/api/birthday-rsvp` returns HTTP 410. The retired countdown and RSVP email code has been removed.
 
-The birthday photo carousel prefers images from the shared Google Drive folder configured in [app/api/birthday-photos/route.ts](app/api/birthday-photos/route.ts). To add carousel photos, drop image files into that folder. The page keeps the bundled local photos as fallback if Drive is unavailable.
+The birthday photo carousel prefers images from the shared Google Drive folder configured in [app/api/birthday-photos/route.ts](app/api/birthday-photos/route.ts). To add carousel photos, drop image files into that folder. Only upload photos approved for public sharing. Remove location and device metadata before publishing. The gallery accepts up to 100 unique images from a folder listing of up to 2 MiB and uses numbered labels to keep filenames off the page. It falls back to bundled photos when Drive is unavailable.
 
 ### Local webhook testing
 
@@ -95,6 +105,8 @@ Then use the displayed signing secret as `STRIPE_WEBHOOK_SECRET`.
 ### Receipt ownership note
 
 Custom receipts are opt-in behind `ENABLE_CUSTOM_DONATION_RECEIPTS=true`. Until that flag is enabled with the required Resend and Stripe webhook env vars in place, Checkout falls back to Stripe receipt delivery.
+
+Only paid, completed campaign sessions marked for custom delivery qualify. The webhook verifies the raw signed message and compares the payment to Stripe’s current record. Both success events use the same Resend idempotency key per Checkout Session. [Resend retains keys for 24 hours](https://resend.com/docs/dashboard/emails/idempotency-keys). Check delivery history before manually replaying older events.
 
 If you want donors to receive only the custom receipt after enabling the flag, make sure Stripe-native customer receipts are not also enabled for the same payment flow.
 

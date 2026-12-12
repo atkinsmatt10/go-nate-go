@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server"
-import { checkoutSessionRequestSchema } from "@/lib/donation-request"
+import {
+  checkoutSessionRequestSchema,
+  donationMetadata,
+  isCampaignDonation,
+  isCheckoutSessionId,
+  isMissingStripeResource,
+} from "@/lib/donation-request"
 import { getCustomDonationReceiptConfigStatus } from "@/lib/donation-receipts"
+import { getSiteOrigin, limitStripeRequests, readDonationJson } from "@/lib/request-security"
 import { getStripeClient } from "@/lib/stripe"
 
 const DONATION_DESCRIPTION =
@@ -8,14 +15,10 @@ const DONATION_DESCRIPTION =
 const RECEIPT_TEMPLATE_VERSION = "2026-03-21"
 
 export async function POST(request: Request) {
-  let body: unknown
-  try {
-    body = await request.json()
-  } catch {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 })
-  }
+  const body = await readDonationJson(request)
+  if ("error" in body) return body.error
 
-  const parsed = checkoutSessionRequestSchema.safeParse(body)
+  const parsed = checkoutSessionRequestSchema.safeParse(body.data)
   if (!parsed.success) {
     return NextResponse.json(
       { error: "Enter a donation between $1 and $10,000 and a valid email address." },
@@ -26,16 +29,14 @@ export async function POST(request: Request) {
 
   try {
     const stripe = getStripeClient()
-    const requestOrigin = new URL(request.url).origin
+    const siteOrigin = getSiteOrigin(request)
     const customDonationReceiptConfig = getCustomDonationReceiptConfigStatus()
-    const donationMetadata = {
-      campaign: "nate-the-great",
+    const metadata = {
+      ...donationMetadata,
       donation_amount_in_cents: String(amountInCents),
       donation_currency: "usd",
-      donor_email: donorEmail,
       receipt_template_version: RECEIPT_TEMPLATE_VERSION,
       receipt_delivery: customDonationReceiptConfig.ready ? "resend" : "stripe",
-      type: "donation",
     }
 
     if (customDonationReceiptConfig.enabled && !customDonationReceiptConfig.ready) {
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
       currency: "usd",
       customer_creation: "if_required",
       customer_email: donorEmail,
-      metadata: donationMetadata,
+      metadata,
       line_items: [
         {
           quantity: 1,
@@ -70,10 +71,10 @@ export async function POST(request: Request) {
       ],
       payment_intent_data: {
         description: "Donation to Team Nate the Great",
-        metadata: donationMetadata,
+        metadata,
         receipt_email: customDonationReceiptConfig.ready ? undefined : donorEmail,
       },
-      return_url: `${requestOrigin}/donate/return?session_id={CHECKOUT_SESSION_ID}`,
+      return_url: `${siteOrigin}/donate/return?session_id={CHECKOUT_SESSION_ID}`,
     })
 
     if (!checkoutSession.client_secret) {
@@ -87,8 +88,8 @@ export async function POST(request: Request) {
       clientSecret: checkoutSession.client_secret,
       sessionId: checkoutSession.id,
     })
-  } catch (error) {
-    console.error("Stripe checkout session error:", error)
+  } catch {
+    console.error("Stripe checkout session creation failed.")
     return NextResponse.json(
       { error: "Unable to initialize donation checkout" },
       { status: 500 },
@@ -96,17 +97,26 @@ export async function POST(request: Request) {
   }
 }
 
-export async function GET(request: Request) {
-  const requestUrl = new URL(request.url)
-  const sessionId = requestUrl.searchParams.get("session_id")
+function sessionNotFound() {
+  return NextResponse.json({ error: "Checkout session not found" }, { status: 404 })
+}
 
-  if (!sessionId) {
-    return NextResponse.json({ error: "Missing session_id" }, { status: 400 })
+export async function GET(request: Request) {
+  const sessionIds = new URL(request.url).searchParams.getAll("session_id")
+  const sessionId = sessionIds[0]
+
+  if (sessionIds.length !== 1 || !isCheckoutSessionId(sessionId)) {
+    return NextResponse.json({ error: "Invalid session_id" }, { status: 400 })
   }
+  const limited = limitStripeRequests(request.headers, "read")
+  if (limited) return limited
 
   try {
     const stripe = getStripeClient()
     const checkoutSession = await stripe.checkout.sessions.retrieve(sessionId)
+    if (checkoutSession.mode !== "payment" || !isCampaignDonation(checkoutSession)) {
+      return sessionNotFound()
+    }
 
     return NextResponse.json({
       amountTotal: checkoutSession.amount_total,
@@ -116,7 +126,8 @@ export async function GET(request: Request) {
       status: checkoutSession.status,
     })
   } catch (error) {
-    console.error("Stripe checkout session retrieval error:", error)
+    if (isMissingStripeResource(error)) return sessionNotFound()
+    console.error("Stripe checkout session retrieval failed.")
     return NextResponse.json(
       { error: "Unable to retrieve checkout session" },
       { status: 500 },

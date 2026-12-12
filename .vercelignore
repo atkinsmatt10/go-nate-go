@@ -6,3 +6,11 @@ test-results
 playwright-report
 tasks
 video-sources
+.env*
+**/.DS_Store
+.claude
+.codex
+.entire
+.playwright-cli
+README.md
+security_best_practices_report.md
