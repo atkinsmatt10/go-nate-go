@@ -1,5 +1,7 @@
 import {
   Color,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   OrthographicCamera,
   PlaneGeometry,
@@ -107,8 +109,9 @@ const lightFragment = /* glsl */ `
 const bubbleVertex = /* glsl */ `
   varying vec3 vNormal;
   void main() {
+    // Each bubble only translates and scales uniformly, preserving its normal.
     vNormal = normalize(normalMatrix * normal);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
   }
 `
 
@@ -240,14 +243,13 @@ export function createHeroOceanScene(canvas: HTMLCanvasElement): HeroOceanScene 
     { x: -0.89, y: 0.59, radius: 0.027, speed: 0.09 },
     { x: 0.74, y: 0.83, radius: 0.042, speed: 0.065 },
     { x: -0.18, y: -0.93, radius: 0.033, speed: 0.08 },
-  ].map((bubble, index) => {
-    const mesh = new Mesh(sphere, bubbleMaterial)
-    mesh.scale.setScalar(bubble.radius)
-    mesh.position.z = 1 + index * 0.1
-    mesh.renderOrder = 4
-    scene.add(mesh)
-    return { ...bubble, mesh }
-  })
+  ]
+  // Draw the moving bubbles together, in the same back-to-front order.
+  const bubbleMesh = new InstancedMesh(sphere, bubbleMaterial, bubbles.length)
+  bubbleMesh.renderOrder = 4
+  bubbleMesh.frustumCulled = false
+  scene.add(bubbleMesh)
+  const bubbleTransform = new Matrix4()
 
   return {
     resize(nextBounds, topLane) {
@@ -328,13 +330,16 @@ export function createHeroOceanScene(canvas: HTMLCanvasElement): HeroOceanScene 
       bubbles.forEach((bubble, index) => {
         const drift = time.value * bubble.speed + index * 1.7
         const parallax = 0.035 + index * 0.009
-        bubble.mesh.position.x = bubble.x * aspect.value * 3
+        const x = bubble.x * aspect.value * 3
           + Math.sin(drift) * 0.045 + pointer.value.x * parallax
         const rise = (time.value * bubble.speed * 1.15 + index * 0.79) % 6.6
-        bubble.mesh.position.y = -3.3 + rise + pointer.value.y * parallax
+        const y = -3.3 + rise + pointer.value.y * parallax
         const edgeFade = Math.min(1, rise / 0.4, (6.6 - rise) / 0.4)
-        bubble.mesh.scale.setScalar(bubble.radius * edgeFade)
+        const radius = bubble.radius * edgeFade
+        bubbleTransform.makeScale(radius, radius, radius).setPosition(x, y, 1 + index * 0.1)
+        bubbleMesh.setMatrixAt(index, bubbleTransform)
       })
+      bubbleMesh.instanceMatrix.needsUpdate = true
       renderer.render(scene, camera)
       return phase
     },
@@ -344,6 +349,7 @@ export function createHeroOceanScene(canvas: HTMLCanvasElement): HeroOceanScene 
       showFish(0)
       plane.dispose()
       lightPlane.dispose()
+      bubbleMesh.dispose()
       sphere.dispose()
       fish.dispose()
       shark?.dispose()

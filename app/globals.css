@@ -1,4 +1,12 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
+
+/* Generate utilities from site code. Keep this list in sync when adopting a
+   component from the shadcn library, including its shared dependencies. */
+@source './';
+@source '../lib';
+@source '../hooks';
+@source '../components/*.{ts,tsx}';
+@source '../components/ui/{button,carousel}.tsx';
 
 [data-motion-state="failed"] [data-motion-reveal] {
   opacity: 1 !important;
@@ -453,5 +461,37 @@ body:has(.home-page) {
   h5,
   h6 {
     font-family: var(--font-lilita-one);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .not-found-content,
+  .not-found-content > * {
+    animation: not-found-reveal 280ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  }
+
+  .not-found-content > h1 {
+    --start-transform: scale(0.96);
+    animation-duration: 240ms;
+  }
+
+  .not-found-content > img {
+    --start-transform: translateY(12px);
+    animation-delay: 60ms;
+  }
+
+  .not-found-content > h2 { animation-delay: 100ms; }
+  .not-found-content > p { animation-delay: 140ms; }
+  .not-found-content > div:first-of-type { animation-delay: 180ms; }
+  .not-found-content > div:last-of-type {
+    --start-transform: none;
+    animation-delay: 220ms;
+  }
+}
+
+@keyframes not-found-reveal {
+  from {
+    opacity: 0;
+    transform: var(--start-transform, translateY(18px));
   }
 }

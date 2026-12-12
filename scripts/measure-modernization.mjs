@@ -20,6 +20,7 @@ if (!Number.isInteger(runs) || runs < 1 || runs > 10) throw new Error("--runs mu
 const require = createRequire(path.join(projectRoot, "package.json"))
 const { chromium } = require("@playwright/test")
 const settleMs = 4000
+const routes = flags.routes === "all" ? ["/", "/donate", "/donate/return", "/birthday", "/missing-page"] : ["/", "/donate"]
 const mobile = {
   viewport: { width: 390, height: 844 },
   deviceScaleFactor: 3,
@@ -83,6 +84,9 @@ async function setNetworkPolicy(context, counts) {
     if (url.pathname.startsWith("/api/stripe/")) {
       counts.checkoutIntercepted += 1
       return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Lab checkout is intentionally unavailable." }) })
+    }
+    if (url.pathname === "/api/birthday-photos") {
+      return route.fulfill({ json: { photos: [] } })
     }
     if (url.pathname === "/api/donations") {
       counts.donationFixtures += 1
@@ -154,8 +158,11 @@ async function readInitialMetrics(page) {
       lastShift = shift.startTime
       cls = Math.max(cls, sessionValue)
     }
-    const scripts = performance.getEntriesByType("resource")
-      .filter((entry) => new URL(entry.name).origin === location.origin && /\.m?js$/.test(new URL(entry.name).pathname))
+    const local = performance.getEntriesByType("resource").filter((entry) => new URL(entry.name).origin === location.origin)
+    const images = local.filter((entry) => new URL(entry.name).pathname === "/_next/image")
+      .map((entry) => ({ path: new URL(entry.name).searchParams.get("url"), width: new URL(entry.name).searchParams.get("w"), bytes: entry.encodedBodySize }))
+    const scripts = local
+      .filter((entry) => /\.m?js$/.test(new URL(entry.name).pathname))
       .map((entry) => ({
         path: new URL(entry.name).pathname, initiatorType: entry.initiatorType,
         startTime: entry.startTime, duration: entry.duration, responseEnd: entry.responseEnd,
@@ -164,6 +171,9 @@ async function readInitialMetrics(page) {
     const longTasks = lab.longTasks.filter((entry) => entry.startTime >= (fcp ?? 0) && entry.startTime <= measuredAtMs)
     return {
       measuredAtMs,
+      images,
+      imageBytes: images.reduce((sum, image) => sum + image.bytes, 0),
+      localBodyBytes: local.reduce((sum, entry) => sum + entry.encodedBodySize, navigation.encodedBodySize),
       navigation: { responseStartMs: navigation.responseStart, domContentLoadedMs: navigation.domContentLoadedEventEnd, loadMs: navigation.loadEventEnd },
       fcpMs: fcp, lcpMs: lab.lcp?.startTime ?? null, lcpElementTag: lab.lcp?.tagName ?? null, cls,
       longTaskBlockingMs: longTasks.reduce((sum, entry) => sum + Math.max(0, entry.duration - 50), 0),
@@ -233,14 +243,14 @@ async function measureRoute(routePath, runIndex) {
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 })
   try {
     const response = await page.goto(new URL(routePath, baseUrl).href, { waitUntil: "load", timeout: 60000 })
-    if (!response?.ok()) throw new Error(`Navigation failed with HTTP ${response?.status()}`)
+    if (response?.status() !== (routePath === "/missing-page" ? 404 : 200)) throw new Error(`Navigation failed with HTTP ${response?.status()}`)
     const html = await response.text()
     await page.waitForTimeout(settleMs)
     const initial = await readInitialMetrics(page)
     const documentScripts = await initialHtmlScripts(html, initial.initialJavaScript)
     const screenshots = []
     if (runIndex === 1) {
-      const filename = `${routePath === "/" ? "home" : "donate"}-mobile.png`
+      const filename = `${routePath === "/" ? "home" : routePath.slice(1).replaceAll("/", "-")}-mobile.png`
       await page.screenshot({ path: path.join(outDir, filename), animations: "disabled" })
       screenshots.push(filename)
     }
@@ -252,7 +262,7 @@ async function measureRoute(routePath, runIndex) {
         interactions.push(await measureTap(page, button, `shirt: ${productName}`, async () =>
           (await button.getAttribute("aria-pressed")) === "true"))
       }
-    } else {
+    } else if (routePath === "/donate") {
       for (const amount of ["$25.00", "$100.00", "$50.00"]) {
         const button = page.getByRole("button", { name: amount, exact: true })
         interactions.push(await measureTap(page, button, `donation amount: ${amount}`, async () =>
@@ -274,15 +284,18 @@ function median(values) {
 
 const rawRuns = []
 for (let run = 1; run <= runs; run += 1) {
-  for (const routePath of ["/", "/donate"]) {
+  for (const routePath of routes) {
     process.stdout.write(`[${label}] ${routePath} cold-browser run ${run}/${runs}\n`)
     rawRuns.push(await measureRoute(routePath, run))
     await writeFile(path.join(outDir, "runs.partial.json"), JSON.stringify(rawRuns, null, 2) + "\n")
   }
 }
-const medians = Object.fromEntries(["/", "/donate"].map((routePath) => {
+const medians = Object.fromEntries(routes.map((routePath) => {
   const routeRuns = rawRuns.filter((run) => run.route === routePath)
   return [routePath, {
+    imageBytes: median(routeRuns.map((run) => run.initial.imageBytes)),
+    localBodyBytes: median(routeRuns.map((run) => run.initial.localBodyBytes)),
+    loadMs: median(routeRuns.map((run) => run.initial.navigation.loadMs)),
     fcpMs: median(routeRuns.map((run) => run.initial.fcpMs)),
     lcpMs: median(routeRuns.map((run) => run.initial.lcpMs)),
     cls: median(routeRuns.map((run) => run.initial.cls)),
@@ -304,7 +317,8 @@ const result = {
     "Initial JS includes all completed same-origin JavaScript resource requests by four seconds after load, before any scroll or tap. Document scripts are measured separately with filesystem gzip level 9: all HTML script references include nomodule polyfills; browser-requested document scripts intersect those paths with actual initial JS resource requests.",
     "LCP and session-window CLS are observed only up to the initial snapshot. Long-task blocking is sum(max(duration-50,0)) after FCP to snapshot; it is a fixed-window approximation, not Lighthouse TBT.",
     "Interactions use trusted touchscreen taps. Event Timing is quantized and has a 16ms minimum threshold; null means no event at or above that threshold. The second-animation-frame latency is a lab response proxy, not actual displayed-pixel time or field INP.",
-    "Three runs describe a small lab sample and are sensitive to host load. Compare before and after from this exact harness, server configuration, browser version, and host.",
+    "Local body bytes include the document and completed same-origin resource bodies, excluding HTTP headers. Image bytes cover Next image optimizer responses. Birthday uses the local fallback gallery. The return page has no payment ID.",
+    "These runs describe a small lab sample and are sensitive to host load. Compare before and after from this exact harness, server configuration, browser version, and host.",
     "Checkout requests are intercepted with HTTP 503 and no real payment or form submission is performed.",
   ],
   medians, runs: rawRuns,

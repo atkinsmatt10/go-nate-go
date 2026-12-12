@@ -1,0 +1,31 @@
+variant,route,trial,localBodyBytes,initialJavaScriptEncodedBytes,imageBytes,fcpMs,lcpMs,loadMs,longTaskBlockingMs,cls,lcpElementTag,medianTapToSecondFrameMs,horizontalOverflow,pageErrorCount,pageErrors
+before,/,1,536716,347472,98152,1188,1488,2515.7,483,0,IMG,46.5,False,0,
+before,/donate,1,331592,232562,20438,948,948,2280.5,64,0,H1,45.2,False,1,Failed to load Stripe.js
+before,/donate/return,1,324405,218277,20438,952,952,1869.1,65,0,P,,False,1,Failed to load Stripe.js
+before,/birthday,1,532552,214145,240443,940,2912,3185.5,54,0,IMG,,False,0,
+before,/missing-page,1,318406,232562,7455,2268,2268,1688.1,0,0,H1,,False,1,Failed to load Stripe.js
+before,/,2,536718,347472,98152,1016,1472,2428.7,173,0,IMG,47.9,False,0,
+before,/donate,2,331592,232562,20438,948,948,2277.7,59,0,H1,46.9,False,1,Failed to load Stripe.js
+before,/donate/return,2,324406,218277,20438,924,924,1863.1,62,0,P,,False,1,Failed to load Stripe.js
+before,/birthday,2,532552,214145,240443,916,2912,3181.6,58,0,IMG,,False,0,
+before,/missing-page,2,318406,232562,7455,2088,2088,1714.3,0,0,H1,,False,1,Failed to load Stripe.js
+before,/,3,536716,347472,98152,1012,1444,2393.3,144,0,IMG,46.8,False,0,
+before,/donate,3,331592,232562,20438,1060,1060,2359,56,5.251405550693738e-05,H1,48.4,False,1,Failed to load Stripe.js
+before,/donate/return,3,324407,218277,20438,912,912,1854.8,64,0,P,,False,1,Failed to load Stripe.js
+before,/birthday,3,532552,214145,240443,936,2920,3188.3,61,0,IMG,,False,0,
+before,/missing-page,3,318406,232562,7455,2044,2044,1679.8,0,0,H1,,False,1,Failed to load Stripe.js
+scoped,/,1,360905,195603,80015,960,1308,2270,105,0,IMG,45.2,False,0,
+scoped,/donate,1,256812,172114,18480,920,920,2031.6,93,0,H1,44.2,False,1,Failed to load Stripe.js
+scoped,/donate/return,1,251444,159466,20887,860,860,1728.3,64,0,P,,False,0,
+scoped,/birthday,1,333048,169841,97360,904,1248,2131.5,55,0,IMG,,False,0,
+scoped,/missing-page,1,217489,146689,7455,1108,1204,1587.4,41,0,IMG,,False,0,
+scoped,/,2,360903,195603,80015,940,1304,2247.7,94,0,IMG,46.2,False,0,
+scoped,/donate,2,256812,172114,18480,1040,1040,2123.4,90,0,H1,47.1,False,1,Failed to load Stripe.js
+scoped,/donate/return,2,251443,159466,20887,848,848,1708.9,48,0,P,,False,0,
+scoped,/birthday,2,333048,169841,97360,884,1216,2110.4,46,0,IMG,,False,0,
+scoped,/missing-page,2,217489,146689,7455,1096,1188,1567,39,0,IMG,,False,0,
+scoped,/,3,360903,195603,80015,932,1324,2257.3,103,0,IMG,45.5,False,0,
+scoped,/donate,3,256812,172114,18480,928,928,2047.7,88,0,H1,45.1,False,1,Failed to load Stripe.js
+scoped,/donate/return,3,251442,159466,20887,1032,1032,1866.9,64,0,P,,False,0,
+scoped,/birthday,3,333048,169841,97360,884,1220,2110.6,51,0,IMG,,False,0,
+scoped,/missing-page,3,217489,146689,7455,1124,1200,1581.1,39,0,IMG,,False,0,

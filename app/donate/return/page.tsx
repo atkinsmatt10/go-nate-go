@@ -242,8 +242,9 @@ async function DonationReturnStatus({ searchParams }: DonateReturnPageProps) {
               <Image
                 src="/Nate-the-great-logo.png"
                 alt="Nate the Great"
-                width={170}
-                height={90}
+                width={5971}
+                height={2238}
+                sizes="(min-width: 640px) 165px, 130px"
                 className="h-auto w-[130px] sm:w-[165px]"
               />
               {icon}
@@ -251,8 +252,9 @@ async function DonationReturnStatus({ searchParams }: DonateReturnPageProps) {
             <Image
               src="/nate shark.png"
               alt="Nate shark"
-              width={80}
-              height={80}
+              width={5153}
+              height={5020}
+              sizes="(min-width: 640px) 64px, 56px"
               className="h-auto w-14 sm:w-16"
             />
           </div>
@@ -269,7 +271,7 @@ async function DonationReturnStatus({ searchParams }: DonateReturnPageProps) {
               size="lg"
               className="h-11 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90"
             >
-              <Link href="/donate" transitionTypes={["nav-back"]}>
+              <Link href="/donate" prefetch={false} transitionTypes={["nav-back"]}>
                 Back to Donation Page
               </Link>
             </Button>
@@ -279,7 +281,7 @@ async function DonationReturnStatus({ searchParams }: DonateReturnPageProps) {
               variant="outline"
               className="h-11 rounded-xl border-border bg-background/40 hover:bg-background/70"
             >
-              <Link href="/" transitionTypes={["nav-back"]}>
+              <Link href="/" prefetch={false} transitionTypes={["nav-back"]}>
                 Back Home
               </Link>
             </Button>

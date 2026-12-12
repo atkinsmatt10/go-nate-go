@@ -1,6 +1,7 @@
 "use client"
 
 import type { JSX } from "react"
+import { useInView } from "motion/react"
 import { useEffect, useRef, useState } from "react"
 
 export type XScriptStatus = "error" | "loading" | "ready"
@@ -39,12 +40,14 @@ export function getXRuntime(): XRuntime | undefined {
 }
 
 export function XPostEmbed({ id, scriptStatus }: XPostEmbedProps): JSX.Element {
+  const cardRef = useRef<HTMLDivElement>(null)
+  const nearViewport = useInView(cardRef, { once: true, margin: "600px 0px" })
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [renderStatus, setRenderStatus] = useState<XPostRenderStatus>("loading")
   const postUrl = `https://x.com/i/web/status/${id}`
 
   useEffect(() => {
-    if (scriptStatus === "error") {
+    if (!nearViewport || scriptStatus === "error") {
       return
     }
 
@@ -101,13 +104,13 @@ export function XPostEmbed({ id, scriptStatus }: XPostEmbedProps): JSX.Element {
       window.clearTimeout(timeoutId)
       container?.replaceChildren()
     }
-  }, [id, scriptStatus])
+  }, [id, nearViewport, scriptStatus])
 
-  const showFallback = scriptStatus === "error" || renderStatus === "fallback"
+  const showFallback = !nearViewport || scriptStatus === "error" || renderStatus === "fallback"
   const isLoading = !showFallback && renderStatus !== "ready"
 
   return (
-    <div className={isLoading ? "relative min-h-[440px] w-full" : "w-full"} aria-busy={isLoading}>
+    <div ref={cardRef} className="relative min-h-[440px] w-full" aria-busy={isLoading}>
       {isLoading ? (
         <div
           className="absolute inset-0 z-10 flex min-h-[440px] w-full flex-col items-center justify-center gap-3 rounded-xl border border-primary/20 bg-background p-6 text-center"
@@ -126,7 +129,7 @@ export function XPostEmbed({ id, scriptStatus }: XPostEmbedProps): JSX.Element {
           href={postUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex min-h-48 w-full items-center justify-center rounded-xl border border-primary/25 bg-background/70 p-6 text-center font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="flex min-h-[440px] w-full items-center justify-center rounded-xl border border-primary/25 bg-background/70 p-6 text-center font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           View post on X
         </a>

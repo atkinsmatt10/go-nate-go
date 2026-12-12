@@ -3,32 +3,22 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { LazyMotion, useInView, type FeatureBundle } from "motion/react"
 
-type MotionFeatureSet = "animation" | "max"
-
-const loadFeatures = (featureSet: MotionFeatureSet) => featureSet === "max"
-  ? import("@/lib/motion-max-features").then((module) => module.default)
-  : import("@/lib/motion-features").then((module) => module.default)
-
 function createFeatureRequest() {
   let resolveFeatures: (features: FeatureBundle) => void = () => undefined
   const promise = new Promise<FeatureBundle>((resolve) => { resolveFeatures = resolve })
   return { load: () => promise, resolve: resolveFeatures }
 }
 
-export function MotionProvider({ children, defer = false, featureSet = "animation" }: {
-  children: ReactNode
-  defer?: boolean
-  featureSet?: MotionFeatureSet
-}) {
+export function MotionProvider({ children }: { children: ReactNode }) {
   const scopeRef = useRef<HTMLDivElement>(null)
-  const isNearViewport = useInView(scopeRef, { once: true, margin: "200px 0px", initial: !defer })
+  const isNearViewport = useInView(scopeRef, { once: true, margin: "200px 0px" })
   const [request] = useState(createFeatureRequest)
   const [status, setStatus] = useState<"pending" | "ready" | "failed">("pending")
 
   useEffect(() => {
     if (!isNearViewport) return
     let isActive = true
-    void loadFeatures(featureSet).then((features) => {
+    void import("@/lib/motion-max-features").then(({ default: features }) => {
       if (!isActive) return
       request.resolve(features)
       setStatus("ready")
@@ -38,11 +28,11 @@ export function MotionProvider({ children, defer = false, featureSet = "animatio
       console.warn("Animations unavailable; keeping campaign content accessible.", error)
     })
     return () => { isActive = false }
-  }, [featureSet, isNearViewport, request])
+  }, [isNearViewport, request])
 
   return (
-    <div ref={scopeRef} data-motion-state={status} className={defer ? undefined : "contents"}>
-      {/* Keep the same subtree mounted while features load, preserving form and polling state. */}
+    <div ref={scopeRef} data-motion-state={status}>
+      {/* Keep the same subtree mounted while features load, preserving carousel and polling state. */}
       <LazyMotion features={request.load} strict>
         {children}
       </LazyMotion>

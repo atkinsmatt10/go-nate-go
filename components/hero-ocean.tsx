@@ -35,8 +35,7 @@ export function HeroOcean(): JSX.Element {
     let disposed = false
     let loading = false
     let failed = false
-    let idle: number | undefined
-    let startupTimer: ReturnType<typeof setTimeout> | undefined
+    let requested = document.activeElement === sharkButton
     let acknowledgmentTimer: ReturnType<typeof setTimeout> | undefined
     let sharkState = "idle"
 
@@ -44,7 +43,8 @@ export function HeroOcean(): JSX.Element {
       if (sharkState === state) return
       sharkState = state
       root!.dataset.sharkState = state
-      sharkButton!.dataset.sceneShark = String(state !== "idle" && state !== "acknowledgment")
+      sharkButton!.dataset.sceneShark = String(state === "anticipation" || state === "chase" || state === "return")
+      sharkButton!.setAttribute("aria-busy", String(state === "loading"))
       // aria-disabled communicates the busy state without dropping keyboard focus.
       sharkButton!.setAttribute("aria-disabled", String(state !== "idle"))
     }
@@ -77,9 +77,10 @@ export function HeroOcean(): JSX.Element {
     }
 
     function resize(): void {
-      stop()
-      restoreShark()
       if (!scene) return
+      stop()
+      // The first resize is part of startup and must preserve a queued tap.
+      if (sharkState !== "loading") restoreShark()
       const bounds = hero!.getBoundingClientRect()
       const logo = hero!.querySelector("[data-ocean-logo]")?.getBoundingClientRect()
       const heading = hero!.querySelector("h1")?.getBoundingClientRect()
@@ -102,23 +103,40 @@ export function HeroOcean(): JSX.Element {
       scene.render(elapsed)
     }
 
+    function acknowledge(): void {
+      setSharkState("acknowledgment")
+      acknowledgmentTimer = setTimeout(restoreShark, 650)
+    }
+
+    // The image and deferred scene can finish in either order. Only a click
+    // queues a chase. Hover and focus may prepare the still frame on their own.
     function prepareShark(): void {
-      scene?.prepareShark(sharkImage!)
+      if (!scene || !sharkImage!.complete) return
+      scene.prepareShark(sharkImage!)
+      if (sharkState !== "loading") return
+      if (scene.beginChase(elapsed)) {
+        setSharkState(scene.render(elapsed))
+        syncPlayback()
+      } else {
+        acknowledge()
+      }
+    }
+
+    function warmScene(): void {
+      if (scene || failed || document.hidden || !preferencesAllowChase()) return
+      requested = true
+      if (visible) void start()
     }
 
     function activateShark(): void {
       if (sharkState !== "idle") return
-      // A click never overrides the visitor's motion or data preferences.
-      if (scene && visible && !document.hidden && preferencesAllowChase()) {
-        prepareShark()
-        if (scene.beginChase(elapsed)) {
-          setSharkState(scene.render(elapsed))
-          syncPlayback()
-          return
-        }
+      if (failed || document.hidden || !preferencesAllowChase()) {
+        acknowledge()
+        return
       }
-      setSharkState("acknowledgment")
-      acknowledgmentTimer = setTimeout(restoreShark, 650)
+      setSharkState("loading")
+      if (scene) prepareShark()
+      else warmScene()
     }
 
     async function start(): Promise<void> {
@@ -126,7 +144,7 @@ export function HeroOcean(): JSX.Element {
       loading = true
       try {
         const { createHeroOceanScene } = await import("@/lib/hero-ocean-scene")
-        if (disposed || !visible || document.hidden || !preferencesAllowChase()) return
+        if (disposed || !requested || !visible || document.hidden || !preferencesAllowChase()) return
         scene = createHeroOceanScene(canvas!)
         resize()
         prepareShark()
@@ -134,7 +152,8 @@ export function HeroOcean(): JSX.Element {
         syncPlayback()
       } catch {
         failed = true
-        restoreShark()
+        if (sharkState === "loading") acknowledge()
+        else restoreShark()
         scene?.dispose()
         scene = undefined
         setReady(false)
@@ -143,23 +162,9 @@ export function HeroOcean(): JSX.Element {
       }
     }
 
-    function scheduleStart(): void {
-      if (idle !== undefined || startupTimer !== undefined || !preferencesAllowChase()) return
-      if ("requestIdleCallback" in window) {
-        idle = window.requestIdleCallback(() => {
-          idle = undefined
-          void start()
-        }, { timeout: 2000 })
-      } else {
-        startupTimer = setTimeout(() => {
-          startupTimer = undefined
-          void start()
-        }, 250)
-      }
-    }
-
     function syncPlayback(): void {
       if (!preferencesAllowChase()) {
+        requested = false
         stop()
         restoreShark()
         scene?.dispose()
@@ -168,11 +173,15 @@ export function HeroOcean(): JSX.Element {
         return
       }
       const onscreen = visible && !document.hidden
-      // Render one still frame on load. The shared loop runs only for a visit
-      // initiated by the shark, and suspends offscreen or in a hidden tab.
+      // Drop a pending first tap when the visitor leaves. An active chase
+      // instead keeps its shared clock suspended until the hero returns.
+      if (!onscreen) {
+        requested = false
+        if (sharkState === "loading") restoreShark()
+      }
       if (scene?.isActive() && onscreen && !frame) frame = requestAnimationFrame(tick)
       if (!onscreen || !scene?.isActive()) stop()
-      if (!scene && onscreen) scheduleStart()
+      if (!scene && requested && onscreen) void start()
     }
 
     function movePointer(event: PointerEvent): void {
@@ -208,7 +217,11 @@ export function HeroOcean(): JSX.Element {
     const content = hero.querySelector(".hero-content")
     if (content) resizeObserver.observe(content)
     resizeObserver.observe(sharkImage)
+    sharkButton.addEventListener("pointerenter", warmScene)
+    sharkButton.addEventListener("pointerdown", warmScene)
+    sharkButton.addEventListener("focus", warmScene)
     sharkImage.addEventListener("load", prepareShark)
+    sharkImage.addEventListener("error", prepareShark)
     hero.addEventListener("pointermove", movePointer, { passive: true })
     hero.addEventListener("pointerleave", resetPointer)
     canvas.addEventListener("webglcontextlost", contextLost)
@@ -221,11 +234,13 @@ export function HeroOcean(): JSX.Element {
       disposed = true
       stop()
       restoreShark()
-      if (idle !== undefined) window.cancelIdleCallback(idle)
-      if (startupTimer !== undefined) clearTimeout(startupTimer)
       visibilityObserver.disconnect()
       resizeObserver.disconnect()
+      sharkButton.removeEventListener("pointerenter", warmScene)
+      sharkButton.removeEventListener("pointerdown", warmScene)
+      sharkButton.removeEventListener("focus", warmScene)
       sharkImage.removeEventListener("load", prepareShark)
+      sharkImage.removeEventListener("error", prepareShark)
       hero.removeEventListener("pointermove", movePointer)
       hero.removeEventListener("pointerleave", resetPointer)
       canvas.removeEventListener("webglcontextlost", contextLost)
@@ -247,9 +262,10 @@ export function HeroOcean(): JSX.Element {
         aria-disabled="false"
         data-scene-shark="false"
         onClick={() => activateSharkRef.current?.()}
-        className="hero-shark pointer-events-auto absolute bottom-0 right-3 z-20 min-h-11 min-w-11 w-24 cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d8eff5] sm:right-8 sm:w-28 lg:right-[5%] lg:w-32"
+        className="hero-shark group pointer-events-auto absolute bottom-0 right-3 z-20 min-h-11 min-w-11 w-24 cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d8eff5] sm:right-8 sm:w-28 lg:right-[5%] lg:w-32"
       >
-        <Image src="/nate shark.png" width={132} height={128} sizes="(max-width: 639px) 96px, (max-width: 1023px) 112px, 128px" alt="" loading="eager" draggable={false} className="h-auto w-full drop-shadow-[0_12px_20px_rgb(7_27_43_/_26%)]" />
+        <Image src="/nate shark.png" width={132} height={128} sizes="(max-width: 639px) 96px, (max-width: 1023px) 112px, 128px" alt="" loading="eager" fetchPriority="low" draggable={false} className="h-auto w-full drop-shadow-[0_12px_20px_rgb(7_27_43_/_26%)]" />
+        <span aria-hidden="true" className="absolute inset-x-0 top-3 hidden rounded-full bg-[#102f4a]/90 text-center text-sm font-bold text-[#f7fbff] group-aria-busy:block">Loading…</span>
         <span aria-hidden="true" className="hero-shark-hello absolute inset-x-0 top-3 text-center text-sm font-bold text-[#f7fbff]">Hi, friend!</span>
       </button>
     </div>

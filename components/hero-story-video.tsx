@@ -11,15 +11,15 @@ const MuxPlayer = dynamic(() => import("@mux/mux-player-react"), {
 })
 
 export function HeroStoryVideo({ children }: { children: ReactNode }) {
-  const [isPlaying, setIsPlaying] = useState(false)
+  const [poster, setPoster] = useState<string | null>(null)
   return (
     <>
       {children}
-      {isPlaying ? (
+      {poster ? (
         <MuxPlayer
           playbackId="U6gmORHKl2wiwnTKeMoLSNa8Tro5RHP0000vNOLl7hfdA"
           streamType="on-demand"
-          poster="/nate-story-poster.webp"
+          poster={poster}
           autoPlay
           playsInline
           accentColor="#42a8a9"
@@ -31,7 +31,11 @@ export function HeroStoryVideo({ children }: { children: ReactNode }) {
       ) : (
         <button
           type="button"
-          onClick={() => setIsPlaying(true)}
+          onClick={(event) => {
+            // Reuse the responsive image the browser already selected for this screen.
+            const image = event.currentTarget.parentElement?.querySelector("img")
+            setPoster(image?.currentSrc || "/nate-story-poster.webp")
+          }}
           aria-label="Play Nate's story · 3:40"
           className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/10 text-white transition-colors hover:bg-black/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-white"
         >

@@ -15,32 +15,30 @@ if (!["localhost", "127.0.0.1", "[::1]"].includes(baseUrl.hostname)) {
 const outDir = path.resolve(flags.out ?? path.join(projectRoot, "output", "modernization", "motion-loading"))
 const require = createRequire(path.join(projectRoot, "package.json"))
 const { chromium } = require("@playwright/test")
-const featureManifestKeys = {
-  animation: "components/motion-provider.tsx -> @/lib/motion-features",
-  max: "components/motion-provider.tsx -> @/lib/motion-max-features",
-}
+const manifestKey = "components/motion-provider.tsx -> @/lib/motion-max-features"
 const manifest = JSON.parse(await readFile(path.join(projectRoot, ".next", "react-loadable-manifest.json"), "utf8"))
-const featureBundles = Object.fromEntries(Object.entries(featureManifestKeys).map(([featureSet, manifestKey]) => {
-  assert.ok(manifest[manifestKey], `Production loadable manifest must contain ${manifestKey}`)
-  const featurePaths = manifest[manifestKey].files.filter((file) => file.endsWith(".js")).map((file) => `/_next/${file}`)
-  assert.ok(featurePaths.length, `Manifest must identify at least one ${featureSet} feature script`)
-  return [featureSet, { manifestKey, featurePaths }]
-}))
+assert.ok(manifest[manifestKey], `Production loadable manifest must contain ${manifestKey}`)
+assert.ok(!manifest["components/motion-provider.tsx -> @/lib/motion-features"], "The standalone animation bundle should be absent")
+const featurePaths = manifest[manifestKey].files.filter((file) => file.endsWith(".js")).map((file) => `/_next/${file}`)
+const numberPaths = manifest["components/fundraising-progress.tsx -> @number-flow/react"].files.map((file) => `/_next/${file}`)
+const missingPath = "/motion-test-missing-route"
 await mkdir(outDir, { recursive: true })
 
 const routeAssets = {}
-for (const routePath of ["/", "/donate"]) {
-  const featureSet = routePath === "/" ? "max" : "animation"
-  const { manifestKey, featurePaths } = featureBundles[featureSet]
+for (const routePath of ["/", "/donate", "/donate/return", missingPath]) {
+  const expectedStatus = routePath === missingPath ? 404 : 200
   const response = await fetch(new URL(routePath, baseUrl))
-  assert.ok(response.ok, `Production document ${routePath} must load`)
+  assert.equal(response.status, expectedStatus, `Production document ${routePath} must return ${expectedStatus}`)
   const html = await response.text()
   const documentScriptPaths = [...new Set([...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/gi)]
     .map((match) => new URL(match[1].replaceAll("&amp;", "&"), baseUrl).pathname))]
+  if (routePath !== "/") {
+    assert.ok(!documentScriptPaths.some((file) => file.includes("/chunks/app/page-")), `Unexpected home entry on ${routePath}`)
+  }
   // A feature manifest can list a shared initial React/runtime chunk. Never gate it.
   const deferredFeaturePaths = featurePaths.filter((file) => !documentScriptPaths.includes(file))
-  assert.ok(deferredFeaturePaths.length, `Route ${routePath} must have a genuinely deferred feature script`)
-  routeAssets[routePath] = { featureSet, manifestKey, featurePaths, documentScriptPaths, deferredFeaturePaths }
+  if (routePath === "/") assert.ok(deferredFeaturePaths.length, "Homepage must have a genuinely deferred feature script")
+  routeAssets[routePath] = { expectedStatus, documentScriptPaths, deferredFeaturePaths }
 }
 
 function safeMessage(message) {
@@ -94,7 +92,7 @@ function check(result, condition, description) {
 const browser = await chromium.launch({ channel: "chrome", headless: true })
 const results = []
 async function scenario(name, routePath, mode, verify, initialDonationTotal = 7543) {
-  const result = { name, route: routePath, featureMode: mode, assertions: [], featureRequests: [], donationFixtureTotals: [], interceptedRequests: { external: 0, checkout: 0, otherWrites: 0 }, pageErrors: [] }
+  const result = { name, route: routePath, featureMode: mode, assertions: [], featureRequests: [], numberRequests: [], donationFixtureTotals: [], interceptedRequests: { external: 0, checkout: 0, otherWrites: 0, stripeScripts: 0, routePrefetches: 0 }, pageErrors: [] }
   let donationTotal = initialDonationTotal
   const setDonationFixtureTotal = (total) => { donationTotal = total }
   results.push(result)
@@ -112,8 +110,10 @@ async function scenario(name, routePath, mode, verify, initialDonationTotal = 75
     const url = new URL(request.url())
     if (url.origin !== baseUrl.origin) {
       result.interceptedRequests.external += 1
+      if (url.hostname === "js.stripe.com") result.interceptedRequests.stripeScripts += 1
       return route.abort("blockedbyclient")
     }
+    if (url.pathname !== routePath && ["/", "/donate"].includes(url.pathname)) result.interceptedRequests.routePrefetches += 1
     if (url.pathname.startsWith("/api/stripe/")) {
       result.interceptedRequests.checkout += 1
       return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Lab checkout is intentionally unavailable." }) })
@@ -127,6 +127,10 @@ async function scenario(name, routePath, mode, verify, initialDonationTotal = 75
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
         goal: 30000, numDonations: 66, total: donationTotal, lastUpdated: "2026-09-07T12:00:00.000Z", stale: false,
       }) })
+    }
+    if (numberPaths.includes(url.pathname)) {
+      result.numberRequests.push(url.pathname)
+      if (mode === "fail") return route.abort("failed")
     }
     if (deferredPaths.has(url.pathname)) {
       result.featureRequests.push({ path: url.pathname, outcome: mode === "fail" ? "aborted" : mode === "gate" ? "gated-then-continued" : "continued" })
@@ -147,9 +151,15 @@ async function scenario(name, routePath, mode, verify, initialDonationTotal = 75
   page.on("pageerror", (error) => result.pageErrors.push(safeMessage(error.message)))
   try {
     const response = await page.goto(new URL(routePath, baseUrl).href, { waitUntil: "domcontentloaded", timeout: 30000 })
-    check(result, response?.ok(), "Route loads with HTTP success")
-    await page.locator("[data-motion-state]").first().waitFor({ state: "attached" })
+    check(result, response?.status() === routeAssets[routePath].expectedStatus, "Route returns the expected HTTP status")
+    if (routePath === "/") await page.locator("[data-motion-state]").first().waitFor({ state: "attached" })
     await verify({ page, result, releaseFeatures, attempted, setDonationFixtureTotal })
+    if (routePath !== "/") {
+      check(result, await page.locator("[data-motion-state]").count() === 0, "No motion provider mounts on this route")
+      check(result, result.featureRequests.length === 0, "No deferred motion downloads")
+      check(result, result.interceptedRequests.routePrefetches === 0, "No speculative fetch of home or checkout")
+      if (routePath !== "/donate") check(result, result.interceptedRequests.stripeScripts === 0, "No speculative Stripe.js download")
+    }
     result.unhandledRejections = (await page.evaluate(() => window.__motionUnhandledRejections)).map(safeMessage)
     const isExpectedExternalError = (message) => message === "Failed to load Stripe.js"
     result.expectedExternalErrors = [...result.pageErrors, ...result.unhandledRejections].filter(isExpectedExternalError)
@@ -172,12 +182,14 @@ async function scenario(name, routePath, mode, verify, initialDonationTotal = 75
 try {
   await scenario("home-defers-until-near-content", "/", "allow", async ({ page, result, attempted }) => {
     await page.waitForTimeout(4500)
+    check(result, result.numberRequests.length === 0, "No digit animation code before scroll")
     check(result, result.featureRequests.length === 0, "No actual deferred feature script is requested during 4.5 seconds at the initial homepage viewport")
     check(result, await page.locator("[data-motion-state]").first().getAttribute("data-motion-state") === "pending", "Homepage motion scope remains pending before scroll")
     check(result, await paintable(page.getByRole("heading", { level: 1 })), "Homepage heading is paintable before optional features load")
     await approachMotionScope(page)
     await withTimeout(attempted, "feature request after approaching homepage motion scope")
     await waitForState(page, "ready")
+    check(result, result.numberRequests.length > 0, "Digit animation loads near the fundraising card")
     check(result, true, "Feature loading starts within the 200px preload margin and reaches ready")
     for (const product of ["Nate the Great Premium Midweight Crew", "Nate the Great Thermal Waffle Beanie"]) {
       const button = page.getByRole("button", { name: `Go to ${product}`, exact: true })
@@ -188,19 +200,16 @@ try {
     check(result, Object.values(counts).every((count) => count === 1), "Each actual deferred feature script is requested exactly once across scroll and carousel interactions")
   })
 
-  await scenario("donation-usable-while-features-gated", "/donate", "gate", async ({ page, result, releaseFeatures, attempted }) => {
-    await withTimeout(attempted, "donation feature request to be gated")
-    await page.waitForTimeout(500)
-    check(result, await page.locator("[data-motion-state]").first().getAttribute("data-motion-state") === "pending", "Donation feature scripts remain gated while the scope is pending")
-    check(result, await paintable(page.getByRole("heading", { name: "Make a Donation", exact: true })), "Donation form is paintable while feature scripts are held")
-    for (const amount of ["$100.00", "$25.00"]) {
-      const button = page.getByRole("button", { name: amount, exact: true })
-      await button.tap()
-      check(result, await button.getAttribute("aria-pressed") === "true", `${amount} selection updates while motion features remain unavailable`)
-    }
+  await scenario("home-usable-while-features-gated", "/", "gate", async ({ page, result, releaseFeatures, attempted }) => {
+    await approachMotionScope(page)
+    await withTimeout(attempted, "delayed homepage feature request")
+    await waitForState(page, "pending")
+    const donationLink = page.locator("#donate").getByRole("link", { name: "Donate to CHOP", exact: true })
+    await donationLink.click({ trial: true })
+    check(result, await paintable(donationLink), "Fundraising link stays usable while the animation download is held")
     releaseFeatures()
     await waitForState(page, "ready")
-    check(result, await page.getByRole("button", { name: "$25.00", exact: true }).getAttribute("aria-pressed") === "true", "Selected donation amount survives feature completion without remounting")
+    check(result, await paintable(donationLink), "Fundraising link stays visible after features load")
   })
 
   await scenario("home-feature-failure-fallback", "/", "fail", async ({ page, result, attempted, setDonationFixtureTotal }) => {
@@ -244,6 +253,8 @@ try {
         sharkCenterFraction: (sharkRect.left + sharkRect.width / 2 - trackRect.left) / trackRect.width,
       }
     })
+    check(result, result.numberRequests.length > 0, "Blocked the optional digit animation")
+    check(result, await paintable(page.getByLabel("$15,000 raised", { exact: true })), "Static formatted total updates when the digit animation fails")
     check(result, result.failedFeatureProgressGeometry.ariaValueNow === 15000, "Progress accessibility value follows the new total with failed animation features")
     check(result, Math.abs(result.failedFeatureProgressGeometry.fillFraction - 0.5) <= 0.02, "Progress bar visually fills approximately 50% after the total changes with failed animation features")
     check(result, Math.abs(result.failedFeatureProgressGeometry.sharkCenterFraction - 0.5) <= 0.02, "Shark visually centers approximately 50% along the track after the total changes with failed animation features")
@@ -255,15 +266,27 @@ try {
     await page.screenshot({ path: path.join(outDir, "home-feature-failure-mobile.png"), animations: "disabled" })
   })
 
-  await scenario("donation-feature-failure-fallback", "/donate", "fail", async ({ page, result, attempted }) => {
-    await withTimeout(attempted, "donation feature failure")
-    await waitForState(page, "failed")
-    check(result, await paintable(page.getByRole("heading", { name: "Make a Donation", exact: true })), "Donation form remains paintable after feature failure")
-    const button = page.getByRole("button", { name: "$100.00", exact: true })
-    await button.tap()
-    check(result, await button.getAttribute("aria-pressed") === "true", "Donation amount remains usable with failed animation features")
-    await page.screenshot({ path: path.join(outDir, "donation-feature-failure-mobile.png"), animations: "disabled" })
+  await scenario("donation-independent-of-motion", "/donate", "fail", async ({ page, result }) => {
+    await page.waitForLoadState("load")
+    check(result, await paintable(page.getByRole("heading", { name: "Make a Donation", exact: true })), "Donation form is paintable without motion features")
+    for (const amount of ["$100.00", "$25.00"]) {
+      const button = page.getByRole("button", { name: amount, exact: true })
+      await button.tap()
+      check(result, await button.getAttribute("aria-pressed") === "true", `${amount} selection updates without motion features`)
+    }
+    await page.screenshot({ path: path.join(outDir, "donation-mobile.png"), animations: "disabled" })
   })
+
+  for (const [route, heading] of [["/donate/return", "Donation Status"], [missingPath, "Page Not Found"]]) {
+    await scenario(`${heading}-independent-of-motion`, route, "fail", async ({ page, result }) => {
+      const title = page.getByRole("heading", { name: heading, exact: true })
+      await title.waitFor()
+      await page.waitForLoadState("load")
+      await page.waitForTimeout(600) // Include the complete 404 entrance and any idle prefetch.
+      check(result, await paintable(title), `${heading} is paintable without motion features`)
+      await page.screenshot({ path: path.join(outDir, route === missingPath ? "404-mobile.png" : "return-mobile.png"), animations: "disabled" })
+    })
+  }
 } finally {
   await browser.close()
 }
@@ -271,7 +294,7 @@ try {
 const report = {
   verifiedAt: new Date().toISOString(), baseUrl: baseUrl.origin, browserChannel: "chrome",
   description: "Functional production-build checks only; no CPU/network throttling or performance claims. External browser requests are blocked and all payment/write requests are locally intercepted.",
-  featureBundles, routeAssets,
+  manifestKey, featurePaths, routeAssets,
   expectedExternalError: "Failed to load Stripe.js is explicitly separated because external requests are intentionally blocked.",
   passed: results.every((result) => result.passed), scenarios: results,
 }

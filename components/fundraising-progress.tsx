@@ -1,8 +1,8 @@
 "use client"
 
 import type { JSX } from "react"
-import { useEffect, useRef } from "react"
-import NumberFlow, { type Format } from "@number-flow/react"
+import { useEffect, useRef, useState } from "react"
+import type { Format } from "@number-flow/react"
 import { useInView } from "motion/react"
 import Image from "next/image"
 import Link from "next/link"
@@ -16,6 +16,8 @@ interface FundraisingProgressProps {
   initialData?: DonationProgressData
 }
 
+const RAISED_CLASS = "font-[family-name:var(--font-lilita-one)] text-[clamp(3.8rem,17vw,8rem)] leading-[0.85] tracking-[-0.035em] text-primary tabular-nums [--number-flow-mask-height:0.14em]"
+const COUNT_FORMATTER = new Intl.NumberFormat("en-US")
 const NUMBER_FORMAT: Format = {
   maximumFractionDigits: 0,
   useGrouping: true,
@@ -60,6 +62,21 @@ export function FundraisingProgress({ initialData }: FundraisingProgressProps = 
   const sectionRef = useRef<HTMLElement | null>(null)
   const isInView = useInView(sectionRef, { amount: 0.25 })
   const prefersReducedMotion = usePrefersReducedMotion()
+  const nearViewport = useInView(sectionRef, { once: true, margin: "200px 0px" })
+  const [NumberFlow, setNumberFlow] = useState<typeof import("@number-flow/react").default>()
+
+  // The streamed totals are immediately readable without the optional digit animation.
+  useEffect(() => {
+    if (!nearViewport || prefersReducedMotion || NumberFlow) return
+    let active = true
+    void import("@number-flow/react").then(({ default: component }) => {
+      if (active) setNumberFlow(() => component)
+    }).catch(() => {
+      // Keep rendering the formatted values, including subsequent SWR updates.
+    })
+    return () => { active = false }
+  }, [nearViewport, prefersReducedMotion, NumberFlow])
+
   const { data, error, isLoading, mutate } = useSWR<DonationProgressData, Error>(
     "/api/donations",
     fetchDonationProgress,
@@ -82,6 +99,7 @@ export function FundraisingProgress({ initialData }: FundraisingProgressProps = 
   const raised = Math.max(Math.round(data?.total ?? 0), 0)
   const goal = Math.max(Math.round(data?.goal ?? 30_000), 0)
   const numDonations = Math.max(Math.round(data?.numDonations ?? 0), 0)
+  const raisedText = CURRENCY_FORMATTER.format(raised)
   const hasError = error !== undefined
   const progressPercentage = getProgressPercentage(raised, goal)
   const sharkPosition = `clamp(var(--shark-half-size), ${progressPercentage}%, calc(100% - var(--shark-half-size)))`
@@ -109,18 +127,25 @@ export function FundraisingProgress({ initialData }: FundraisingProgressProps = 
           </header>
 
           <div className="mt-14 flex w-full flex-col items-center justify-center gap-4 lg:mt-16 lg:flex-row lg:items-end lg:gap-8">
-            {data ? <NumberFlow
-              aria-label={`${CURRENCY_FORMATTER.format(raised)} raised`}
-              className="font-[family-name:var(--font-lilita-one)] text-[clamp(3.8rem,17vw,8rem)] leading-[0.85] tracking-[-0.035em] text-primary tabular-nums [--number-flow-mask-height:0.14em]"
-              format={NUMBER_FORMAT}
-              isolate
-              opacityTiming={{ duration: 220, easing: "ease-out" }}
-              prefix="$"
-              spinTiming={{ duration: 700, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }}
-              transformTiming={{ duration: 700, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }}
-              value={raised}
-              animated={!prefersReducedMotion}
-            /> : <span className="text-7xl text-primary" aria-label="Total unavailable">—</span>}
+            {!data ? (
+              <span className="text-7xl text-primary" aria-label="Total unavailable">—</span>
+            ) : NumberFlow ? (
+              <NumberFlow
+                aria-label={`${raisedText} raised`}
+                className={RAISED_CLASS}
+                locales="en-US"
+                format={NUMBER_FORMAT}
+                isolate
+                opacityTiming={{ duration: 220, easing: "ease-out" }}
+                prefix="$"
+                spinTiming={{ duration: 700, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }}
+                transformTiming={{ duration: 700, easing: "cubic-bezier(0.23, 1, 0.32, 1)" }}
+                value={raised}
+                animated={!prefersReducedMotion}
+              />
+            ) : (
+              <span role="img" aria-label={`${raisedText} raised`} className={RAISED_CLASS}>{raisedText}</span>
+            )}
             <p className="text-xl font-bold text-foreground sm:text-2xl lg:pb-3 lg:text-3xl">
               raised of {CURRENCY_FORMATTER.format(goal)}
             </p>
@@ -142,7 +167,7 @@ export function FundraisingProgress({ initialData }: FundraisingProgressProps = 
                 aria-valuemax={goal}
                 aria-valuemin={0}
                 aria-valuenow={data ? Math.min(raised, goal) : undefined}
-                aria-valuetext={data ? `${CURRENCY_FORMATTER.format(raised)} raised of ${CURRENCY_FORMATTER.format(goal)}` : "Total temporarily unavailable"}
+                aria-valuetext={data ? `${raisedText} raised of ${CURRENCY_FORMATTER.format(goal)}` : "Total temporarily unavailable"}
                 className="relative h-6 overflow-hidden rounded-full border border-white/25 bg-secondary/65 shadow-inner"
               >
                 <div
@@ -166,12 +191,17 @@ export function FundraisingProgress({ initialData }: FundraisingProgressProps = 
 
           <div className="mt-10 inline-flex flex-wrap items-baseline justify-center gap-x-2 rounded-full border border-white/20 bg-background/20 px-6 py-3 text-base text-muted-foreground shadow-[0_12px_30px_rgb(20_43_64_/_10%)] sm:text-lg">
             <span className="font-bold text-primary">
-              {data ? <NumberFlow
-                aria-label={`${numDonations} donations`}
-                format={NUMBER_FORMAT}
-                value={numDonations}
-                animated={!prefersReducedMotion}
-              /> : "— "}
+              {!data ? "— " : NumberFlow ? (
+                <NumberFlow
+                  aria-label={`${numDonations} donations`}
+                  locales="en-US"
+                  format={NUMBER_FORMAT}
+                  value={numDonations}
+                  animated={!prefersReducedMotion}
+                />
+              ) : (
+                <span role="img" aria-label={`${numDonations} donations`}>{COUNT_FORMATTER.format(numDonations)}</span>
+              )}
               <span aria-hidden="true"> donations</span>
             </span>
           </div>

@@ -32,7 +32,7 @@ export default function Component(): JSX.Element {
           <HeroSection />
           <CampaignMarquee />
           <NatesStory />
-          <MotionProvider defer featureSet="max">
+          <MotionProvider>
             <Suspense fallback={<FundraisingProgress />}>
               <LiveFundraisingProgress />
             </Suspense>

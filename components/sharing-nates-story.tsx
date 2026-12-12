@@ -54,7 +54,7 @@ function SubstackCard({
               alt={title}
               fill
               className="w-full h-full object-cover"
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+              sizes="(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) calc(50vw - 28px), min(411px, 33.33vw - 32px)"
             />
           </div>
         </a>
@@ -117,11 +117,12 @@ function SubstackCard({
 }
 
 // Instagram creates its iframe asynchronously. Label every replacement frame too.
-function AccessibleInstagramPost({ url, title, load }: { url: string; title: string; load: boolean }) {
+function AccessibleInstagramPost({ url, title }: { url: string; title: string }) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const load = useInView(containerRef, { once: true, margin: "600px 0px" })
   useEffect(() => {
     const container = containerRef.current
-    if (!container) return
+    if (!load || !container) return
     const labelFrames = () => {
       container.querySelectorAll("iframe").forEach((frame) => {
         if (frame.title !== title) frame.title = title
@@ -131,9 +132,9 @@ function AccessibleInstagramPost({ url, title, load }: { url: string; title: str
     observer.observe(container, { childList: true, subtree: true })
     labelFrames()
     return () => observer.disconnect()
-  }, [title])
+  }, [load, title])
   return (
-    <div ref={containerRef} className="overflow-hidden rounded-xl">
+    <div ref={containerRef} className="min-h-[500px] overflow-hidden rounded-xl">
       {load ? <InstagramPostEmbed url={url} width="100%" /> : (
         <a href={url} target="_blank" rel="noopener noreferrer" className="flex h-[500px] items-center justify-center rounded-xl bg-white px-6 text-center text-[#223b54] underline">
           {title}
@@ -177,7 +178,7 @@ function LinkedInEmbed({ url }: { url: string }) {
 export function SharingNatesStory() {
   const prefersReducedMotion = usePrefersReducedMotion()
   const sectionRef = useRef<HTMLElement>(null)
-  const loadEmbeds = useInView(sectionRef, { once: true, margin: "600px 0px" })
+  const loadXScript = useInView(sectionRef, { once: true, margin: "600px 0px" })
   const [xScriptStatus, setXScriptStatus] = useState<XScriptStatus>("loading")
 
   function handleXScriptReady(): void {
@@ -251,7 +252,7 @@ export function SharingNatesStory() {
 
   return (
     <>
-      {loadEmbeds && (
+      {loadXScript && (
       <Script
         id="x-widgets-script"
         src="https://platform.twitter.com/widgets.js"
@@ -326,7 +327,7 @@ export function SharingNatesStory() {
                 >
                   <div className="w-full">
                     <div className="rounded-xl overflow-hidden">
-                      <AccessibleInstagramPost url={url} title={`Instagram post about Nate ${index + 1}`} load={loadEmbeds} />
+                      <AccessibleInstagramPost url={url} title={`Instagram post about Nate ${index + 1}`} />
                     </div>
                   </div>
                 </m.div>

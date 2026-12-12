@@ -161,7 +161,7 @@ export function ShirtSection() {
                         alt={`Shop ${merchandiseItems[currentImage].alt}`}
                         className="w-full h-full object-contain object-center transition-transform duration-200 ease-snappy-out group-hover:scale-[1.02]"
                         quality={85}
-                        sizes="(max-width: 768px) 100vw, 500px"
+                        sizes="(max-width: 543px) calc(100vw - 32px), 512px"
                       />
                       {/* Click indicator */}
                       <div className="absolute inset-0 rounded-2xl bg-black/0 opacity-0 transition-[background-color,opacity] duration-200 ease-snappy-out group-hover:bg-black/20 group-hover:opacity-100 flex items-center justify-center">

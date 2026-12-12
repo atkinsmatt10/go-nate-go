@@ -23,6 +23,8 @@ test.beforeEach(async ({ page }) => {
 async function openReadyOcean(page: Page): Promise<void> {
   await page.goto("/", { waitUntil: "domcontentloaded" })
   await expect(shark(page)).toBeVisible()
+  // Focus preloads the scene without playing it.
+  await shark(page).focus()
   await expect(ocean(page)).toHaveAttribute("data-ready", "true", { timeout: 20_000 })
   await expect(ocean(page)).toHaveAttribute("data-shark-state", "idle")
   await expect(fish(page)).toHaveAttribute("data-fish-visibility", "hidden")
@@ -230,6 +232,40 @@ test("offscreen and hidden-tab suspension preserve the shared chase clock", asyn
 
 test.describe("touch", () => {
   test.use({ viewport: { width: 390, height: 1000 }, isMobile: true, hasTouch: true })
+
+  test("an idle hero skips WebGL and one cold tap plays after the scene arrives", async ({ page }) => {
+    const idleScripts = new Set<string>()
+    page.on("request", (request) => {
+      if (request.resourceType() === "script") idleScripts.add(request.url())
+    })
+    await page.goto("/")
+    await expectStaticShark(page)
+    // Exceed the former two-second idle startup deadline.
+    await page.waitForTimeout(2_250)
+    await expect(ocean(page)).toHaveAttribute("data-ready", "false")
+    await expect(fish(page)).toHaveCSS("opacity", "0")
+
+    // Hold the new chunks so we can check the first tap even on localhost.
+    const before = new Set(idleScripts)
+    const gate = Promise.withResolvers<void>()
+    await page.route("**/_next/static/chunks/**", async (route) => {
+      await gate.promise
+      await route.continue()
+    })
+    try {
+      await shark(page).tap()
+      await expect(shark(page)).toHaveAttribute("aria-busy", "true")
+      await expect(shark(page).getByText("Loading…")).toBeVisible()
+      await expectStaticShark(page)
+      await expect.poll(() => [...idleScripts].filter((url) => !before.has(url)).length).toBeGreaterThan(0)
+    } finally {
+      gate.resolve()
+    }
+    await expect(ocean(page)).toHaveAttribute("data-ready", "true", { timeout: 20_000 })
+    await expect(shark(page)).toHaveAttribute("aria-busy", "false")
+    await expect(ocean(page)).toHaveAttribute("data-shark-state", "chase")
+    await expect(fish(page)).toHaveAttribute("data-fish-visibility", "visible")
+  })
 
   test("mobile taps complete a chase below the video and survive an orientation change", async ({ page }) => {
     await openReadyOcean(page)

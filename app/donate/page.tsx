@@ -15,14 +15,10 @@ import {
   type StripeCheckoutPaymentElementOptions,
   type StripeExpressCheckoutElementConfirmEvent,
 } from "@stripe/stripe-js"
-import type { Variants } from "motion/react"
-import * as m from "motion/react-m"
 import { ArrowLeft, Gift, Heart, Mail, Sparkles, Stethoscope } from "lucide-react"
 import { PageTransition } from "@/components/page-transition"
-import { MotionProvider } from "@/components/motion-provider"
 import { Button } from "@/components/ui/button"
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion"
-import { MOTION_EASE_OUT } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 interface CheckoutSessionResponse {
@@ -94,12 +90,10 @@ const expressCheckoutOptions: StripeCheckoutExpressCheckoutElementOptions = {
   },
 }
 
-function formatUsd(amountInDollars: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(amountInDollars)
-}
+const currencyFormatter = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+})
 
 function getAmountOptionClassName(isSelected: boolean): string {
   return `${amountOptionBaseClass} ${isSelected ? amountOptionSelectedClass : amountOptionDefaultClass}`
@@ -240,31 +234,6 @@ const impactHighlights = [
     color: "#e4f3ff",
   },
 ] as const
-
-const staggerParentVariants: Variants = {
-  hidden: {},
-  show: {
-    transition: {
-      staggerChildren: 0.06,
-      delayChildren: 0.02,
-    },
-  },
-}
-
-const revealChildVariants: Variants = {
-  hidden: {
-    opacity: 0,
-    y: 18,
-  },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: 0.32,
-      ease: MOTION_EASE_OUT,
-    },
-  },
-}
 
 function CheckoutForm({ amountLabel, onIntentionalNavigationChange }: CheckoutFormProps) {
   const checkoutState = useCheckout()
@@ -445,7 +414,7 @@ export default function DonatePage() {
     stripePromise !== null &&
     !isCheckoutActive
   const amountLabel =
-    donationAmountInDollars === null ? "Amount" : formatUsd(donationAmountInDollars)
+    donationAmountInDollars === null ? "Amount" : currencyFormatter.format(donationAmountInDollars)
   const checkoutOptions = useMemo(
     () => ({
       clientSecret: checkoutClientSecret,
@@ -637,7 +606,6 @@ export default function DonatePage() {
   ])
 
   return (
-    <MotionProvider>
     <PageTransition>
       <main className="relative min-h-dvh overflow-hidden bg-[#f4fbff] text-[#1f3147]">
       <a
@@ -664,18 +632,11 @@ export default function DonatePage() {
         />
       </div>
 
-      <m.div
-        className="relative mx-auto w-full max-w-6xl px-4 pb-10 pt-4 sm:px-6 sm:pt-6 lg:pb-16 lg:pt-8"
-        variants={prefersReducedMotion ? undefined : staggerParentVariants}
-        initial={false}
-        animate="show"
-      >
-        <m.header
-          className="mb-6 flex items-center justify-between lg:mb-8"
-          variants={prefersReducedMotion ? undefined : revealChildVariants}
-        >
+      <div className="relative mx-auto w-full max-w-6xl px-4 pb-10 pt-4 sm:px-6 sm:pt-6 lg:pb-16 lg:pt-8">
+        <header className="mb-6 flex items-center justify-between lg:mb-8">
           <Link
             href="/"
+            prefetch={false}
             transitionTypes={["nav-back"]}
             className="inline-flex items-center gap-2 rounded-full border border-[#a6c0d4] bg-white/85 px-4 py-2 text-sm font-semibold text-[#223b54] shadow-xs transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-snappy-out active:scale-[0.98] hover:-translate-y-0.5 hover:border-[#42a8a9] hover:bg-white focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#2f6272] focus-visible:ring-offset-2"
           >
@@ -686,18 +647,16 @@ export default function DonatePage() {
           <Image
             src="/Nate-the-great-logo.png"
             alt="Nate the Great"
-            width={170}
-            height={90}
+            width={5971}
+            height={2238}
+            sizes="(min-width: 640px) 164px, 126px"
             className="h-auto w-[126px] sm:w-[164px]"
             preload
           />
-        </m.header>
+        </header>
 
         <div className="grid items-start gap-6 lg:grid-cols-[1.1fr_0.95fr] lg:gap-8">
-          <m.section
-            className="order-2 relative overflow-hidden rounded-4xl border border-[#b6cfdf] bg-white/84 p-5 shadow-[0_24px_60px_rgba(34,59,84,0.2)] backdrop-blur-xs sm:p-7 lg:order-1"
-            variants={prefersReducedMotion ? undefined : revealChildVariants}
-          >
+          <section className="order-2 relative overflow-hidden rounded-4xl border border-[#b6cfdf] bg-white/84 p-5 shadow-[0_24px_60px_rgba(34,59,84,0.2)] backdrop-blur-xs sm:p-7 lg:order-1">
             <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-linear-to-r from-[#42a8a9]/14 via-transparent to-[#2f5c7b]/14" />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-[#9eb8cc] to-transparent" />
 
@@ -723,20 +682,12 @@ export default function DonatePage() {
                 const Icon = item.icon
 
                 return (
-                  <m.article
+                  <article
                     key={item.title}
-                    className="rounded-2xl border border-white/80 bg-white/85 p-3 shadow-[0_10px_24px_rgba(34,59,84,0.12)]"
+                    className="rounded-2xl border border-white/80 bg-white/85 p-3 shadow-[0_10px_24px_rgba(34,59,84,0.12)] motion-safe:transition-transform motion-safe:duration-[280ms] motion-safe:ease-snappy-out motion-safe:hover:-translate-y-0.5"
                     style={{
                       transform: `rotate(${index === 1 ? "-1.4deg" : index === 2 ? "1.4deg" : "0deg"})`,
                     }}
-                    whileHover={
-                      prefersReducedMotion
-                        ? undefined
-                        : {
-                            y: -2,
-                          }
-                    }
-                    transition={{ type: "spring", duration: 0.28, bounce: 0.1 }}
                   >
                     <span
                       className="mb-2 inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-800"
@@ -746,7 +697,7 @@ export default function DonatePage() {
                     </span>
                     <h3 className="text-lg leading-tight text-[#20384f]">{item.title}</h3>
                     <p className="mt-1 text-sm text-[#4a637b]">{item.description}</p>
-                  </m.article>
+                  </article>
                 )
               })}
             </div>
@@ -755,8 +706,8 @@ export default function DonatePage() {
               <Image
                 src="/nate shark.png"
                 alt="Nate shark"
-                width={106}
-                height={106}
+                width={84}
+                height={84}
                 className="h-[84px] w-[84px] rounded-2xl border border-[#a9c4d8] bg-white p-1 object-contain shadow-xs"
               />
 
@@ -768,12 +719,11 @@ export default function DonatePage() {
                 </p>
               </div>
             </div>
-          </m.section>
+          </section>
 
-          <m.section
+          <section
             id="donation-form"
             className="order-1 relative scroll-mt-24 overflow-hidden rounded-4xl border border-[#aac6d9] bg-white/92 p-5 shadow-[0_24px_56px_rgba(34,59,84,0.22)] backdrop-blur-xs sm:p-6 lg:order-2"
-            variants={prefersReducedMotion ? undefined : revealChildVariants}
           >
             <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-linear-to-r from-[#2f5c7b]/14 via-transparent to-[#42a8a9]/14" />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-[#9eb8cc] to-transparent" />
@@ -812,7 +762,7 @@ export default function DonatePage() {
                         }}
                         className={getAmountOptionClassName(isSelected)}
                       >
-                        {formatUsd(amount)}
+                        {currencyFormatter.format(amount)}
                       </button>
                     )
                   })}
@@ -953,11 +903,10 @@ export default function DonatePage() {
                 ) : null}
               </div>
             </div>
-          </m.section>
+          </section>
         </div>
-      </m.div>
+      </div>
       </main>
     </PageTransition>
-    </MotionProvider>
   )
 }

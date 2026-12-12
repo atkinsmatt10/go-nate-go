@@ -41,8 +41,8 @@ export function HeroSection(): JSX.Element {
                 alt="Nate the Great"
                 fill
                 className="object-contain"
-                sizes="(max-width: 1023px) 310px, 540px"
-                preload
+                sizes="(max-width: 639px) 270px, (max-width: 1023px) 310px, clamp(360px, calc(38vw - 36px), 540px)"
+                loading="eager"
               />
             </div>
 
@@ -98,8 +98,9 @@ export function HeroSection(): JSX.Element {
                 src={storyPoster}
                 alt="Nate with his family in the story video"
                 fill
-                preload
-                sizes="(max-width: 639px) 330px, (max-width: 1023px) 780px, 860px"
+                loading="eager"
+                fetchPriority="high"
+                sizes="(max-width: 639px) min(330px, 100vw - 32px), (max-width: 1023px) min(780px, 100vw - 32px), clamp(560px, 62vw - 60px, 860px)"
                 className="object-cover"
               />
             </HeroStoryVideo>

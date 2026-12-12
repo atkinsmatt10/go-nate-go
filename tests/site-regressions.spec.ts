@@ -48,8 +48,10 @@ test("hero loads a poster but no video or social provider requests before Play",
   await expect.poll(() => poster.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
   await page.waitForTimeout(1_000)
   expect(requests.filter((url) => /stream\.mux\.com|mux-player|instagram\.com|platform\.twitter\.com/.test(url))).toEqual([])
+  const selectedPoster = await poster.evaluate((image) => (image as HTMLImageElement).currentSrc)
   await page.getByRole("button", { name: "Play Nate's story · 3:40" }).click()
-  await expect(page.locator("mux-player")).toHaveCount(1)
+  await expect(page.locator("mux-player")).toHaveAttribute("poster", selectedPoster)
+  expect(requests.some((url) => new URL(url).pathname === "/nate-story-poster.webp")).toBe(false)
   await expect.poll(() => requests.some((url) => url.includes("stream.mux.com"))).toBe(true)
 })
 
@@ -260,4 +262,56 @@ test("checkout content stays opaque with reduced motion", async ({ page }) => {
     return hidden
   })
   expect(invisibleAncestors).toEqual([])
+})
+
+
+test("birthday gallery keeps the adjacent photos ready across both loop boundaries", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const photos = ["Nate-image", "IMG_9609", "IMG_9684", "IMG_9908", "Nicole baby park"].map((name, index) => ({
+    src: `/${name}.png`, caption: name, alt: `Birthday photo ${index + 1}`,
+  }))
+  await page.route("**/api/birthday-photos", (route) => route.fulfill({ json: { photos } }))
+  await page.goto("/birthday")
+  const gallery = page.getByRole("region", { name: "Nate's birthday photos" })
+  const status = page.getByRole("status").filter({ hasText: "Photo " })
+  async function checkSlide(current: number, visible: number[]) {
+    await expect(status).toHaveText(`Photo ${current} of 5: Birthday photo ${current}`)
+    await expect(gallery.getByRole("img")).toHaveCount(3)
+    for (const index of visible) {
+      await expect(gallery.getByAltText(`Birthday photo ${index}`)).toHaveCount(1)
+    }
+    await expect.poll(() => gallery.getByAltText(`Birthday photo ${current}`)
+      .evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+  }
+  await checkSlide(1, [5, 1, 2])
+  await page.getByRole("button", { name: "Previous photo" }).click()
+  await checkSlide(5, [4, 5, 1])
+  await page.getByRole("button", { name: "Next photo" }).click()
+  await checkSlide(1, [5, 1, 2])
+  await page.getByRole("button", { name: "Next photo" }).click()
+  await checkSlide(2, [1, 2, 3])
+})
+
+test("offscreen social cards keep direct links and start loading individually", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const widgets = page.waitForEvent("requestfailed", (request) => request.url().startsWith("https://platform.twitter.com/"))
+  await page.route("https://platform.twitter.com/**", (route) => route.abort())
+  await page.route("https://www.instagram.com/**", (route) => route.abort())
+  await page.goto("/")
+  const section = page.locator("#social-media")
+  const posts = section.getByRole("link", { name: "View post on X" })
+  const instagram = section.getByRole("link", { name: /Instagram post about Nate/ })
+  await expect(posts).toHaveCount(3)
+  await expect(instagram).toHaveCount(4)
+  await expect(section.getByText("Loading X post…")).toHaveCount(0)
+  await posts.first().scrollIntoViewIfNeeded()
+  await widgets
+  await expect(posts).toHaveCount(3)
+  await expect(posts.first()).toBeVisible()
+  // A failed script should not collapse these cards and pull distant embeds into view.
+  expect((await posts.first().boundingBox())!.height).toBeGreaterThanOrEqual(440)
+  await expect(instagram).toHaveCount(4)
+  await instagram.first().evaluate((link) => link.scrollIntoView({ block: "center", behavior: "instant" }))
+  await expect.poll(() => instagram.count()).toBeLessThan(4)
+  await expect(section.getByRole("link", { name: "Instagram post about Nate 4" })).toHaveCount(1)
 })

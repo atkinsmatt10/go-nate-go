@@ -144,16 +144,19 @@ export function BirthdayPhotoCarousel() {
         aria-label="Nate's birthday photos"
       >
         <CarouselContent>
-          {photos.map((photo) => (
+          {photos.map((photo, index) => (
             <CarouselItem key={photo.src} className="basis-[88%] md:basis-[72%] lg:basis-[58%]">
               <div className="relative aspect-[4/5] overflow-hidden rounded-[30px] bg-[#d8eff5] shadow-[0_22px_40px_rgba(42,63,84,0.16)]">
-                <Image
-                  src={photo.src}
-                  alt={photo.alt}
-                  fill
-                  className="object-cover"
-                  sizes="(max-width: 640px) 88vw, (max-width: 1024px) 72vw, 58vw"
-                />
+                {/* Keep every slide for Embla, but only fetch the current photo and its loop neighbors. */}
+                {Math.abs(index - currentSlide) <= 1 || Math.abs(index - currentSlide) === photos.length - 1 ? (
+                  <Image
+                    src={photo.src}
+                    alt={photo.alt}
+                    fill
+                    className="object-cover"
+                    sizes="(min-width: 1072px) 588px, (min-width: 1024px) calc(58vw - 35px), (min-width: 768px) calc(72vw - 39px), calc(88vw - 30px)"
+                  />
+                ) : <span className="sr-only">{photo.alt}</span>}
               </div>
             </CarouselItem>
           ))}
