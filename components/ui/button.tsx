@@ -1,10 +1,7 @@
-"use client"
-
 import * as React from "react"
-import { Slot } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"
 
-import { type HapticIntent, useHapticFeedback } from "@/hooks/use-haptic-feedback"
+import { ButtonPrimitive, type ButtonPrimitiveProps } from "@/components/ui/button-primitive"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
@@ -36,49 +33,19 @@ const buttonVariants = cva(
   }
 )
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
-  asChild?: boolean
-  haptic?: HapticIntent | false
-}
+export type ButtonProps = ButtonPrimitiveProps & VariantProps<typeof buttonVariants>
 
+// Server-rendered links can resolve their styles without shipping the class
+// merger to the browser. Client-side forms still use this same Button API.
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  (
-    { className, variant, size, asChild = false, haptic, onClick, disabled, children, ...props },
-    ref
-  ) => {
-    const { trigger } = useHapticFeedback()
-    const Comp = asChild ? Slot : "button"
-    // Flight may wrap a single server-provided child in a lazy boundary. Slot
-    // needs its resolved element; leave invalid and multiple children to Slot.
-    const slotChild = asChild && !React.isValidElement(children) && React.Children.count(children) === 1
-      ? React.Children.toArray(children)[0]
-      : children
-
-    const handleClick = React.useCallback<React.MouseEventHandler<HTMLButtonElement>>(
-      (event) => {
-        if (!disabled && haptic !== false) {
-          trigger(haptic ?? (variant === "destructive" ? "warning" : "medium"))
-        }
-
-        onClick?.(event)
-      },
-      [disabled, haptic, onClick, trigger, variant]
-    )
-
-    return (
-      <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        {...props}
-        {...(!asChild ? { disabled } : {})}
-        onClick={handleClick}
-      >
-        {slotChild}
-      </Comp>
-    )
-  }
+  ({ className, variant, size, haptic, ...props }, ref) => (
+    <ButtonPrimitive
+      {...props}
+      ref={ref}
+      className={cn(buttonVariants({ variant, size, className }))}
+      haptic={haptic ?? (variant === "destructive" ? "warning" : "medium")}
+    />
+  )
 )
 Button.displayName = "Button"
 

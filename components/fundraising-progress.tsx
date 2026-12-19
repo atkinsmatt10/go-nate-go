@@ -5,15 +5,14 @@ import { useEffect, useRef, useState } from "react"
 import type { Format } from "@number-flow/react"
 import { useInView } from "motion/react"
 import Image from "next/image"
-import Link from "next/link"
 import useSWR from "swr"
 
-import { Button } from "@/components/ui/button"
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion"
 import { type DonationProgressData } from "@/lib/donation-progress"
 
 interface FundraisingProgressProps {
   initialData?: DonationProgressData
+  donateLink: JSX.Element
 }
 
 const RAISED_CLASS = "font-[family-name:var(--font-lilita-one)] text-[clamp(3.8rem,17vw,8rem)] leading-[0.85] tracking-[-0.035em] text-primary tabular-nums [--number-flow-mask-height:0.14em]"
@@ -58,7 +57,7 @@ function getDonationStatusMessage(hasError: boolean, isLoading: boolean, data?: 
   return isLoading ? "Updating fundraising total…" : "Fundraising total updated."
 }
 
-export function FundraisingProgress({ initialData }: FundraisingProgressProps = {}): JSX.Element {
+export function FundraisingProgress({ initialData, donateLink }: FundraisingProgressProps): JSX.Element {
   const sectionRef = useRef<HTMLElement | null>(null)
   const isInView = useInView(sectionRef, { amount: 0.25 })
   const prefersReducedMotion = usePrefersReducedMotion()
@@ -210,13 +209,7 @@ export function FundraisingProgress({ initialData }: FundraisingProgressProps = 
             {donationStatusMessage}
           </p>
 
-          <Button
-            asChild
-            size="lg"
-            className="mt-10 h-16 rounded-[18px] px-10 text-lg font-bold shadow-[0_16px_32px_rgb(20_43_64_/_20%)] transition-[box-shadow,transform] duration-150 ease-snappy-out hover:shadow-[0_20px_38px_rgb(20_43_64_/_28%)] active:scale-[0.98] sm:text-xl"
-          >
-            <Link href="https://chop.donordrive.com/teams/nate-the-great/donate" prefetch={false}>Donate to CHOP</Link>
-          </Button>
+          {donateLink}
         </div>
       </div>
     </section>

@@ -1,10 +1,9 @@
 "use client"
 
-import { useEffect, useState, useRef } from "react"
+import { useEffect, useState, useRef, type JSX } from "react"
 import Image from "next/image"
 import { AnimatePresence, useInView } from "motion/react"
 import * as m from "motion/react-m"
-import { Button } from "@/components/ui/button"
 import { useHapticFeedback } from "@/hooks/use-haptic-feedback"
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion"
 import {
@@ -41,7 +40,7 @@ const merchandiseItems = [
   }
 ]
 
-export function ShirtSection() {
+export function ShirtSection({ shopLink }: { shopLink: JSX.Element }) {
   const [currentImage, setCurrentImage] = useState(0)
   const [direction, setDirection] = useState(0)
   const sectionRef = useRef<HTMLElement>(null)
@@ -256,19 +255,7 @@ export function ShirtSection() {
             </div>
             
             <div className="flex justify-center">
-              <Button
-                asChild
-                size="lg"
-                className="h-14 text-xl font-bold shadow-lg transition-[box-shadow,transform] duration-150 ease-snappy-out hover:shadow-xl"
-              >
-                <a
-                  href="https://shop.gonatego.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Shop Natey Shark
-                </a>
-              </Button>
+              {shopLink}
             </div>
           </m.div>
         </div>
