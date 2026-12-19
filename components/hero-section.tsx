@@ -3,6 +3,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { HeroStoryVideo } from "@/components/hero-story-video"
 import { HeroOcean } from "@/components/hero-ocean"
+import campaignLogo from "@/public/Nate-the-great-logo.png"
 import storyPoster from "@/public/nate-story-poster.webp"
 
 import { Button } from "@/components/ui/button"
@@ -37,7 +38,7 @@ export function HeroSection(): JSX.Element {
 
             >
               <Image
-                src="/Nate-the-great-logo.png"
+                src={campaignLogo.src}
                 alt="Nate the Great"
                 fill
                 className="object-contain"

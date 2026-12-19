@@ -9,6 +9,8 @@ import { CheckCircle2, Clock3, LoaderCircle, ShieldAlert, XCircle } from "lucide
 import { PageTransition } from "@/components/page-transition"
 import { Button } from "@/components/ui/button"
 import { getStripeClient } from "@/lib/stripe"
+import campaignLogo from "@/public/Nate-the-great-logo.png"
+import nateShark from "@/public/nate shark.png"
 
 interface DonateReturnPageProps {
   searchParams: Promise<{
@@ -242,7 +244,7 @@ async function DonationReturnStatus({ searchParams }: DonateReturnPageProps) {
           <div className="mb-6 flex items-start justify-between gap-4">
             <div className="space-y-3">
               <Image
-                src="/Nate-the-great-logo.png"
+                src={campaignLogo.src}
                 alt="Nate the Great"
                 width={5971}
                 height={2238}
@@ -252,7 +254,7 @@ async function DonationReturnStatus({ searchParams }: DonateReturnPageProps) {
               {icon}
             </div>
             <Image
-              src="/nate shark.png"
+              src={nateShark.src}
               alt="Nate shark"
               width={5153}
               height={5020}

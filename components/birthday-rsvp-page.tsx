@@ -2,6 +2,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { BirthdayPhotoCarousel } from "@/components/birthday-photo-carousel"
 import { Footer } from "@/components/footer"
+import birthdayIllustration from "@/public/01KK50NH25Q9J200T43XRW1K6V.png"
 
 export function BirthdayRsvpPage() {
   return (
@@ -14,7 +15,7 @@ export function BirthdayRsvpPage() {
           <section className="mt-8 overflow-hidden rounded-[32px] border border-[#9fc5d8] bg-white shadow-sm">
             <div className="grid items-center gap-8 p-6 sm:p-10 md:grid-cols-2">
               <Image
-                src="/01KK50NH25Q9J200T43XRW1K6V.png"
+                src={birthdayIllustration.src}
                 alt="Nate is One Tough Cookie birthday illustration"
                 width={2104}
                 height={2048}

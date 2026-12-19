@@ -9,6 +9,7 @@ import useSWR from "swr"
 
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion"
 import { type DonationProgressData } from "@/lib/donation-progress"
+import nateShark from "@/public/nate shark.png"
 
 interface FundraisingProgressProps {
   initialData?: DonationProgressData
@@ -157,7 +158,7 @@ export function FundraisingProgress({ initialData, donateLink }: FundraisingProg
                 className="absolute top-0 z-10 h-20 w-20 -translate-x-1/2 [--shark-half-size:2.5rem] drop-shadow-[0_12px_18px_rgb(20_43_64_/_28%)] sm:h-24 sm:w-24 sm:[--shark-half-size:3rem]"
                 style={{ left: sharkPosition, transitionProperty: "left", ...progressTransition }}
               >
-                <Image src="/nate shark.png" alt="" fill className="object-contain object-bottom" sizes="96px" />
+                <Image src={nateShark.src} alt="" fill className="object-contain object-bottom" sizes="96px" />
               </div>
 
               <div

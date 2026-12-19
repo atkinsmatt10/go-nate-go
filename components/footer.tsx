@@ -1,4 +1,5 @@
 import Image from "next/image"
+import nateShark from "@/public/nate shark.png"
 
 export function Footer() {
   return (
@@ -11,7 +12,7 @@ export function Footer() {
         </div>
         <div className="flex flex-col items-center gap-4">
           <Image
-            src="/nate shark.png"
+            src={nateShark.src}
             width={40}
             height={40}
             alt="Nate's Shark Mascot"

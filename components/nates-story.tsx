@@ -1,6 +1,7 @@
 import type { JSX } from "react"
 import Image from "next/image"
 import { ExternalLink } from "lucide-react"
+import foundationLogo from "@/public/logo1-color.webp"
 
 interface JourneyMilestone {
   readonly dateLines: readonly string[]
@@ -113,7 +114,7 @@ export function NatesStory(): JSX.Element {
           <div className="grid items-center gap-5 rounded-[24px] border border-primary/35 bg-background/20 p-5 shadow-[0_16px_40px_rgb(20_43_64_/_12%)] md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-6 md:p-6">
             <div className="relative h-14 w-36 justify-self-center md:justify-self-start">
               <Image
-                src="/logo1-color.webp"
+                src={foundationLogo.src}
                 alt="Pediatric Brain Tumor Foundation"
                 fill
                 className="object-contain"

@@ -11,6 +11,7 @@ import {
   getCarouselSlideVariants,
   getRevealProps,
 } from "@/lib/motion"
+import chopLogo from "@/public/idcxwIXBiY_1752452732503.jpeg"
 
 // Merchandise items for carousel
 const merchandiseItems = [
@@ -242,7 +243,7 @@ export function ShirtSection({ shopLink }: { shopLink: JSX.Element }) {
             {/* CHOP logo highlight */}
             <div className="flex items-center gap-4 p-4 bg-background rounded-lg border border-primary/20">
               <Image
-                src="/idcxwIXBiY_1752452732503.jpeg"
+                src={chopLogo.src}
                 width={60}
                 height={60}
                 alt="CHOP - Children's Hospital of Philadelphia"

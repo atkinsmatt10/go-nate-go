@@ -19,6 +19,8 @@ import { PageTransition } from "@/components/page-transition"
 import { Button } from "@/components/ui/button"
 import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion"
 import { cn } from "@/lib/utils"
+import campaignLogo from "@/public/Nate-the-great-logo.png"
+import nateShark from "@/public/nate shark.png"
 
 interface CheckoutSessionResponse {
   clientSecret?: string
@@ -643,7 +645,7 @@ export default function DonatePage() {
           </a>
 
           <Image
-            src="/Nate-the-great-logo.png"
+            src={campaignLogo.src}
             alt="Nate the Great"
             width={5971}
             height={2238}
@@ -702,7 +704,7 @@ export default function DonatePage() {
 
             <div className="mt-6 flex flex-col gap-3 rounded-3xl border border-[#b9d0df] bg-[#eef6fb] p-3 sm:flex-row sm:items-center sm:p-4">
               <Image
-                src="/nate shark.png"
+                src={nateShark.src}
                 alt="Nate shark"
                 width={84}
                 height={84}

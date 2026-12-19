@@ -5,6 +5,7 @@
 import Image from "next/image"
 import Link from "next/link"
 import { PageTransition } from "@/components/page-transition"
+import nateShark from "@/public/nate shark.png"
 
 export default function NotFound() {
   return (
@@ -15,7 +16,7 @@ export default function NotFound() {
             <h1 className="text-8xl font-bold text-primary md:text-9xl">404</h1>
 
             <Image
-              src="/nate shark.png"
+              src={nateShark.src}
               width={120}
               height={117}
               alt="Nate's shark mascot"
